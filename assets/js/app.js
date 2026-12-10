@@ -132,11 +132,11 @@
       });
       return this.db;
     },
-    async get() {
+    async get(key = 'actual') {
       try {
         const db = await this.open();
         return await new Promise((resolve) => {
-          const req = db.transaction('files').objectStore('files').get('actual');
+          const req = db.transaction('files').objectStore('files').get(key);
           req.onsuccess = () => resolve(req.result || null);
           req.onerror = () => resolve(null);
         });
@@ -144,12 +144,12 @@
         return null;
       }
     },
-    async put(rec) {
+    async put(rec, key = 'actual') {
       try {
         const db = await this.open();
         await new Promise((resolve) => {
           const tx = db.transaction('files', 'readwrite');
-          tx.objectStore('files').put(rec, 'actual');
+          tx.objectStore('files').put(rec, key);
           tx.oncomplete = resolve;
           tx.onerror = resolve;
         });
@@ -157,12 +157,12 @@
         /* sin persistencia: la página sigue funcionando */
       }
     },
-    async clear() {
+    async clear(key = 'actual') {
       try {
         const db = await this.open();
         await new Promise((resolve) => {
           const tx = db.transaction('files', 'readwrite');
-          tx.objectStore('files').delete('actual');
+          tx.objectStore('files').delete(key);
           tx.oncomplete = resolve;
           tx.onerror = resolve;
         });
@@ -185,6 +185,9 @@
     repoFile: null,
     charts: new Map(), // id -> { chart, build }
     rendered: new Set(),
+    // paneles interactivos: datos ya resumidos de cada archivo (sst, bases, induccion, desempeno)
+    panels: { sst: null, bases: null, induccion: null, desempeno: null },
+    panelRaw: {},
   };
 
   /* ---------- tema y paleta ---------- */
@@ -629,6 +632,18 @@
     state.charts.set(id, entry);
     return entry;
   }
+  // Gráficos de los paneles: se registran para redibujarse al cambiar el tema
+  function registerChart(canvas, cfgFn) {
+    const entry = { canvas, chart: null };
+    entry.build = () => {
+      if (entry.chart) entry.chart.destroy();
+      entry.chart = new Chart(canvas, cfgFn());
+    };
+    entry.build();
+    state.charts.set('p' + ++chartSeq, entry);
+    return entry;
+  }
+
   function rebuildCharts() {
     for (const [id, entry] of state.charts) {
       if (!entry.canvas.isConnected) {
@@ -1121,6 +1136,7 @@
     };
     state.dash = dash ? dashboardModel(dash) : null;
     sections.push({ id: uid('resumen'), kind: 'dashboard', title: 'Resumen', sheet: dash, icon: 'dashboard', group: 'main' });
+    panelSections().forEach((p) => sections.push({ ...p, id: uid(p.id) }));
     if (state.dash && state.dash.split)
       state.dash.parts.forEach((part, i) => {
         const n = part.items.filter((x) => x.type === 'chart').length;
@@ -1161,6 +1177,15 @@
     state.dashSheet = dash;
   }
 
+  function panelSections() {
+    const P = state.panels;
+    const out = [];
+    if (P.sst) out.push({ id: 'panel-sst', kind: 'panel', panel: 'sst', title: Paneles.titles.sst, icon: 'shield', group: 'paneles' });
+    if (P.bases) out.push({ id: 'panel-gestion-humana', kind: 'panel', panel: 'gh', title: Paneles.titles.gh, icon: 'people', group: 'paneles' });
+    if (P.induccion || P.desempeno) out.push({ id: 'panel-desarrollo', kind: 'panel', panel: 'dev', title: Paneles.titles.dev, icon: 'grad', group: 'paneles' });
+    return out;
+  }
+
   function sectionForSheet(name) {
     return state.sections.find((s) => s.sheet === name && s.kind !== 'dashpart') || null;
   }
@@ -1178,6 +1203,7 @@
       return d;
     };
     nav.append(...by('main').map(link));
+    if (by('paneles').length) nav.append(el('div', { class: 'nav-label' }, 'Paneles interactivos'), ...by('paneles').map(link));
     if (by('dash').length) nav.append(el('div', { class: 'nav-label' }, 'Dashboard' + (state.dash && state.dash.header.period ? ' · ' + state.dash.header.period : '')), ...by('dash').map(link));
     if (by('sheets').length) nav.append(el('div', { class: 'nav-label' }, by('dash').length ? 'Otras hojas' : 'Hojas del archivo'), ...by('sheets').map(link));
     if (by('data').length) nav.append(collapsible('Bases de datos', by('data'), false));
@@ -1590,6 +1616,10 @@
      Renderizadores de sección
      ======================================================================= */
   const RENDER = {
+    panel(node, sec) {
+      Paneles.render(node, sec.panel, state.panels, { config: state.config });
+    },
+
     dashboard(node, sec) {
       const sheet = sec.sheet;
       const d = state.dash;
@@ -1635,6 +1665,14 @@
           el('h1', { class: 'hero__title', id: 'h-' + sec.id }, title),
           el('p', { class: 'hero__sub' }, `Hoja «${sheet}» · ${state.file.name}`)),
         d.header.period ? el('div', { class: 'hero__period' }, el('span', {}, 'Corte'), el('b', {}, d.header.period)) : null));
+
+      // Paneles interactivos disponibles
+      const pans = state.sections.filter((x) => x.kind === 'panel');
+      if (pans.length) {
+        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Planta, retiros, rotación y vacantes por empresa y mes', dev: 'Inducción y evaluación de desempeño por dirección' };
+        node.append(el('h2', { class: 'block-title' }, 'Paneles interactivos'));
+        node.append(el('div', { class: 'panel-links' }, ...pans.map((x) => el('a', { class: 'card panel-link', href: '#/' + x.id }, el('span', { class: 'panel-link__icon' }, icon(x.icon, 22)), el('div', {}, el('b', {}, x.title), el('span', { class: 'muted' }, desc[x.panel] || ''))))));
+      }
 
       // Accesos (botones con macro de la hoja)
       const links = [];
@@ -1701,6 +1739,10 @@
       const d = state.dash;
       const p = sec.part;
       node.append(sectionHead(sec, 'Dashboard' + (d.header.period ? ' · ' + d.header.period : ''), d.header.title ? `${d.header.title} — hoja «${sec.sheet}»` : `Hoja «${sec.sheet}»`, null, sec.icon));
+      // Enlace al panel interactivo del mismo tema
+      const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant/i.test(sec.title) ? 'gh' : null;
+      const pan = tema && state.sections.find((x) => x.kind === 'panel' && x.panel === tema);
+      if (pan) node.append(el('div', { class: 'quick-links' }, el('a', { class: 'chip', href: '#/' + pan.id }, icon(pan.icon, 14), 'Ver ' + pan.title.toLowerCase().replace(/^panel/, 'el panel'))));
       renderPart(node, p, sec.sheet, {});
       const parts = state.sections.filter((x) => x.kind === 'dashpart');
       const i = parts.indexOf(sec);
@@ -2026,6 +2068,18 @@
     $('#foot-file').textContent = f.name;
   }
 
+  // Vuelve a armar secciones y menú sin releer el Excel principal
+  function refreshSections() {
+    if (!state.wb) return;
+    for (const [, e] of state.charts) e.chart && e.chart.destroy();
+    state.charts.clear();
+    state.rendered.clear();
+    buildSections();
+    $('#content').innerHTML = '';
+    renderNav();
+    showSection(currentId());
+  }
+
   async function handleFile(file) {
     if (!file || state.locked) return;
     if (!/\.(xlsx|xlsm|xlsb|xls|xltx|xltm)$/i.test(file.name)) {
@@ -2034,6 +2088,30 @@
     }
     const buffer = await file.arrayBuffer();
     const meta = { name: file.name, size: file.size, lastModified: file.lastModified, source: 'local', loadedAt: Date.now() };
+    // ¿Es un archivo de los paneles (SST, bases, inducción, desempeño)?
+    let kinds = [];
+    try {
+      kinds = PanelesDatos.detect(XLSX.read(new Uint8Array(buffer), { type: 'array', bookSheets: true }).SheetNames);
+    } catch (e) {
+      kinds = [];
+    }
+    if (kinds.length) {
+      try {
+        const wb = XLSX.read(new Uint8Array(buffer), { type: 'array', cellDates: true });
+        for (const k of kinds) {
+          state.panels[k] = PanelesDatos.parse(k, wb);
+          await store.put({ ...meta, buffer }, 'panel:' + k);
+        }
+        refreshSections();
+        const target = state.sections.find((x) => x.kind === 'panel' && x.panel === { sst: 'sst', bases: 'gh', induccion: 'dev', desempeno: 'dev' }[kinds[0]]);
+        if (target) goTo(target.id);
+        toast('Panel actualizado con ' + file.name);
+      } catch (e) {
+        console.error(e);
+        showError('No se pudo leer el archivo: ' + e.message);
+      }
+      return;
+    }
     try {
       await loadBuffer(buffer, meta);
       await store.put({ ...meta, buffer });
@@ -2052,6 +2130,16 @@
       /* sin configuración */
     }
     applyConfig();
+    // Archivos de los paneles interactivos (cifrados o no); se leen después de la clave
+    const paneles = state.config.paneles || {};
+    await Promise.all(Object.entries(paneles).map(async ([kind, file]) => {
+      try {
+        const res = await fetch('data/' + encodeURIComponent(file).replace(/%2F/g, '/'), { cache: 'no-store' });
+        if (res.ok) state.panelRaw[kind] = await res.arrayBuffer();
+      } catch (e) {
+        /* panel sin archivo */
+      }
+    }));
     // Excel publicado cifrado: se descarga ahora y se descifra con la clave
     if (state.config.cifrado) {
       try {
@@ -2198,6 +2286,7 @@
       Chart.defaults.font.size = 12;
     }
     bindUi();
+    Paneles.setRegister(registerChart);
     const [repo, local] = await Promise.all([fetchRepoFile(), store.get()]);
     if (repo && repo.encrypted) {
       // con clave: nada se muestra (ni el archivo publicado ni uno guardado) hasta escribirla
@@ -2205,7 +2294,28 @@
       return;
     }
     state.repoFile = repo;
+    await loadPanels(null);
     await openFiles(repo, local);
+  }
+
+  // Descifra (si hace falta) y resume los archivos de los paneles; uno subido en este navegador tiene prioridad
+  async function loadPanels(pass) {
+    const kinds = Object.keys(state.panels);
+    await Promise.all(kinds.map(async (kind) => {
+      try {
+        const local = await store.get('panel:' + kind);
+        let buf = local && local.buffer;
+        if (!buf && state.panelRaw[kind]) {
+          buf = state.panelRaw[kind];
+          if (Cifrado.isEncrypted(buf)) buf = pass ? (await Cifrado.decrypt(buf, pass)).buffer : null;
+        }
+        if (!buf) return;
+        const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+        state.panels[kind] = PanelesDatos.parse(kind, wb);
+      } catch (e) {
+        console.warn('No se pudo leer el panel ' + kind, e);
+      }
+    }));
   }
 
   async function openFiles(repo, local) {
@@ -2255,6 +2365,7 @@
         $('#lock').hidden = true;
         $('#btn-lock').hidden = false;
         state.repoFile = { buffer, meta: { ...repo.meta, name, size: buffer.byteLength } };
+        await loadPanels(pass);
         await openFiles(state.repoFile, local);
       } catch (e) {
         btn.disabled = false;
@@ -2283,6 +2394,6 @@
   }
 
   // expuesto para pruebas y depuración
-  window.Tablero = { state, loadBuffer, handleFile };
+  window.Tablero = { state, loadBuffer, handleFile, registerChart };
   document.addEventListener('DOMContentLoaded', init);
 })();
