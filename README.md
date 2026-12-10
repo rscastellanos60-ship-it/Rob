@@ -39,7 +39,7 @@ tarjetas con íconos, barras por mes, resultado real vs meta, medidores y anillo
 
 Los paneles solo muestran cifras agregadas (sin nombres ni documentos). Las metas que no vienen en los
 archivos se definen en `data/config.json`, por ejemplo `"metas": { "rotacionMensual": 0.02, "ans": 0.9 }`.
-Para revisar otra versión de uno de estos archivos basta con subirlo con **Subir Excel**: la página reconoce
+Para revisar otra versión de uno de estos archivos basta con subirlo en **Archivo y actualización → Subir nuevo Excel**: la página reconoce
 de qué panel es.
 
 ## Acceso con clave y privacidad
@@ -60,7 +60,8 @@ puede leer. La clave queda recordada solo mientras la pestaña esté abierta; el
    escribe la clave dos veces y descarga el `.enc` (todos los archivos deben usar la misma clave).
 3. En GitHub reemplaza ese archivo en `data/` (*Add file → Upload files*). En uno o dos minutos se ve publicado.
 
-Para revisar otro archivo solo en tu navegador, entra con la clave y usa **Subir Excel**.
+Para revisar otro archivo solo en tu navegador, entra con la clave y ve a **Archivo y actualización → Subir nuevo Excel**.
+Al entrar con la clave el tablero abre directamente con los archivos publicados; no hace falta cargar nada.
 
 ## Ver la página
 
