@@ -26,6 +26,22 @@ La página corrige al mostrar los errores de los textos del Excel (por ejemplo �
 "correcciones": { "texto como está en Excel": "texto corregido" }
 ```
 
+## Paneles interactivos
+
+Además del tablero principal hay tres paneles con filtros por año / empresa / dirección y por mes,
+tarjetas con íconos, barras por mes, resultado real vs meta, medidores y anillos:
+
+| Panel | Archivo (en `data/`, cifrado) | Contenido |
+|---|---|---|
+| **SST** | `sst.enc` ← formato TH-ST-FO-082 | Accidentes, días perdidos, ausentismo, frecuencia/severidad vs meta, plan de trabajo, plan de emergencias, requisitos legales y semáforo de OBJETIVOS |
+| **Gestión Humana** | `bases.enc` ← Bases_Tablero | Personas en planta, vacantes, retiros, rotación, oportunidad de contratación (ANS) y personas por sede |
+| **Desarrollo** | `induccion.enc` y `desempeno.enc` | Cumplimiento de inducción y evaluaciones de desempeño; las personas sin calificación cuentan como «Pendiente» o «No entregada» |
+
+Los paneles solo muestran cifras agregadas (sin nombres ni documentos). Las metas que no vienen en los
+archivos se definen en `data/config.json`, por ejemplo `"metas": { "rotacionMensual": 0.02, "ans": 0.9 }`.
+Para revisar otra versión de uno de estos archivos basta con subirlo con **Subir Excel**: la página reconoce
+de qué panel es.
+
 ## Acceso con clave y privacidad
 
 El Excel publicado está en `data/tablero.enc`, **cifrado** (AES-GCM de 256 bits, llave derivada de la clave
@@ -40,9 +56,9 @@ puede leer. La clave queda recordada solo mientras la pestaña esté abierta; el
 ## Cómo actualizar
 
 1. Actualiza el Excel como siempre y **guárdalo en Excel** (así los gráficos quedan con los valores al día).
-2. Abre `cifrar.html` en la página publicada (por ejemplo `…/Rob/cifrar.html`), elige el Excel, escribe la clave
-   dos veces y descarga `tablero.enc`. Con una clave distinta, esa será la nueva clave del tablero.
-3. En GitHub reemplaza `data/tablero.enc` (*Add file → Upload files*). En uno o dos minutos se ve publicado.
+2. Abre `cifrar.html` en la página publicada (por ejemplo `…/Rob/cifrar.html`), elige qué archivo es, el Excel,
+   escribe la clave dos veces y descarga el `.enc` (todos los archivos deben usar la misma clave).
+3. En GitHub reemplaza ese archivo en `data/` (*Add file → Upload files*). En uno o dos minutos se ve publicado.
 
 Para revisar otro archivo solo en tu navegador, entra con la clave y usa **Subir Excel**.
 
@@ -60,6 +76,8 @@ assets/css/styles.css     estilos y paleta verde (modo claro y oscuro)
 assets/js/ooxml.js        lee gráficos, cuadros de texto, imágenes y botones del .xlsx/.xlsm
 assets/js/cifrado.js      cifra y descifra el Excel publicado con la clave
 assets/js/correcciones.js ortografía y meses en español de los textos del Excel
+assets/js/paneles-datos.js lee y resume los archivos de los paneles (SST, bases, inducción, desempeño)
+assets/js/paneles.js      dibuja los paneles interactivos
 assets/js/emf.js          dibuja las imágenes EMF (tablas copiadas como imagen) como SVG
 assets/js/analysis.js     detecta tablas e indicadores y resuelve los rangos de los gráficos
 assets/js/vba.js          extrae y analiza las macros (vbaProject.bin)
@@ -67,5 +85,6 @@ assets/js/app.js          interfaz, secciones y gráficos (Chart.js)
 assets/vendor/            SheetJS 0.18.5, JSZip 3.10.1, Chart.js 4.4.1
 data/config.json          títulos, archivo cifrado y secciones en torta
 data/tablero.enc          Excel publicado, cifrado
+data/sst.enc, bases.enc, induccion.enc, desempeno.enc   archivos de los paneles, cifrados
 cifrar.html               genera tablero.enc a partir de un Excel nuevo
 ```

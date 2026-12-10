@@ -5,5 +5,15 @@
   "seccionesTorta": [
     "Mapa Social"
   ],
-  "cifrado": "tablero.enc"
+  "cifrado": "tablero.enc",
+  "paneles": {
+    "sst": "sst.enc",
+    "bases": "bases.enc",
+    "induccion": "induccion.enc",
+    "desempeno": "desempeno.enc"
+  },
+  "metas": {
+    "rotacionMensual": null,
+    "ans": null
+  }
 }

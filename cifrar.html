@@ -22,18 +22,26 @@
   <main class="tool">
     <form class="card" id="f">
       <h1>Cifrar una nueva versión del Excel</h1>
-      <p>Genera el archivo <code class="inline">tablero.enc</code> que usa la página. Todo ocurre en este navegador: el Excel y la clave no se envían a ningún servidor.</p>
+      <p>Genera el archivo cifrado que usa la página (por ejemplo <code class="inline">tablero.enc</code> o <code class="inline">sst.enc</code>).<br>Usa la misma clave del tablero. Todo ocurre en este navegador: el Excel y la clave no se envían a ningún servidor.</p>
+      <label for="tipo">¿Qué archivo vas a actualizar?</label>
+      <select id="tipo" class="search" style="max-width:none;width:100%;height:42px">
+        <option value="tablero.enc">Tablero de Gestión Humana (Dashboard) → tablero.enc</option>
+        <option value="sst.enc">Indicadores de SST (TH-ST-FO-082) → sst.enc</option>
+        <option value="bases.enc">Bases del tablero (BD HC, retiros, ANS) → bases.enc</option>
+        <option value="induccion.enc">Base de inducción → induccion.enc</option>
+        <option value="desempeno.enc">Resultados de desempeño → desempeno.enc</option>
+      </select>
       <label for="file">Archivo de Excel</label>
       <input id="file" type="file" accept=".xlsx,.xlsm,.xlsb,.xls" required>
       <label for="p1">Clave</label>
       <input id="p1" type="password" autocomplete="new-password" required>
       <label for="p2">Repite la clave</label>
       <input id="p2" type="password" autocomplete="new-password" required>
-      <button class="btn btn--primary" type="submit" id="go">Cifrar y descargar tablero.enc</button>
+      <button class="btn btn--primary" type="submit" id="go">Cifrar y descargar</button>
       <div class="msg" id="msg" role="status"></div>
       <ol>
-        <li>Descarga <b>tablero.enc</b> con este formulario.</li>
-        <li>En GitHub abre la carpeta <code class="inline">data/</code> del repositorio y reemplaza <code class="inline">tablero.enc</code> («Add file → Upload files»).</li>
+        <li>Elige el tipo de archivo y descarga el <b>.enc</b> con este formulario.</li>
+        <li>En GitHub abre la carpeta <code class="inline">data/</code> del repositorio y reemplaza el archivo con el mismo nombre («Add file → Upload files»).</li>
         <li>En uno o dos minutos la página publicada mostrará los datos nuevos.</li>
       </ol>
     </form>
@@ -54,10 +62,11 @@
         if (check.buffer.byteLength !== file.size) throw new Error('La verificación falló.');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([enc], { type: 'application/octet-stream' }));
-        a.download = 'tablero.enc';
+        const nombre = document.getElementById('tipo').value;
+        a.download = nombre;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        msg.textContent = 'Listo: se descargó tablero.enc (' + (enc.length / 1048576).toFixed(1).replace('.', ',') + ' MB). Súbelo a la carpeta data/.';
+        msg.textContent = 'Listo: se descargó ' + nombre + ' (' + (enc.length / 1048576).toFixed(1).replace('.', ',') + ' MB). Súbelo a la carpeta data/.';
       } catch (err) {
         msg.textContent = 'No se pudo cifrar: ' + err.message;
       } finally {
