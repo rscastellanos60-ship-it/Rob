@@ -756,7 +756,7 @@
       const acum = rotAcum(s.month);
       kpis.append(
         kpi({ icon: 'salida', color: 'rojo', value: fmtN(retM(s.month)), label: 'Retiros del mes', sub: `${retM(s.month, (r) => r.voluntario)} voluntarios` }),
-        kpi({ icon: 'rotacion', color: 'oro', value: fmtN(retM(s.month, (r) => r.rotacion)), label: 'Cuentan para rotación', sub: 'Según la hoja Parámetros' }),
+        kpi({ icon: 'rotacion', color: 'oro', value: fmtN(retM(s.month, (r) => r.rotacion)), label: 'Cuentan para rotación', sub: per }),
         kpi({ icon: 'rotacion', color: 'azul', value: fmtP(rotM(s.month), 1), label: 'Rotación del mes', sub: 'Retiros que cuentan / HC del mes' }),
         kpi({ icon: acum != null && acum <= meta ? 'check' : 'equis', color: acum != null && acum <= meta ? 'verde' : 'rojo', value: fmtP(acum, 1), label: 'Rotación general acumulada', sub: `Meta: máximo ${fmtP(meta, 0)}` }));
       const c1 = add(tarjeta(`Rotación general acumulada vs meta (máximo ${fmtP(meta, 0)})`, null, 7));

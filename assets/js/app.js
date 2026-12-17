@@ -215,7 +215,15 @@
       font: v('--font') || 'system-ui',
     };
   }
-  const useExcelColors = () => prefs.get('colores', 'verde') === 'excel';
+  // Modo administrador: «?admin» en la dirección lo activa y «?admin=0» lo apaga (se recuerda en este navegador).
+  // Sin él solo se ven el resumen, los paneles y las secciones del Dashboard: nada de hojas, macros ni archivos.
+  const ADMIN = (() => {
+    const q = new URLSearchParams(location.search);
+    if (q.has('admin')) prefs.set('admin', q.get('admin') === '0' ? '0' : '1');
+    return prefs.get('admin', '0') === '1';
+  })();
+  document.documentElement.classList.toggle('is-admin', ADMIN);
+  const useExcelColors = () => ADMIN && prefs.get('colores', 'verde') === 'excel';
   function seriesColor(i, t, excelColor) {
     if (useExcelColors() && excelColor) return excelColor;
     return i < t.series.length ? t.series[i] : t.other;
@@ -1201,7 +1209,7 @@
     });
     ordered.sort((x, y) => x.score - y.score);
     for (const o of ordered) {
-      if (!o.hasContent) continue;
+      if (!o.hasContent || !ADMIN) continue;
       const st = sheetState(o.n);
       const info = state.parts && state.parts.sheets[o.n];
       const big = o.a && o.a.tables.some((t) => t.rows.length > 300);
@@ -1219,8 +1227,10 @@
         badge: o.a ? o.a.tables.length || null : null,
       });
     }
-    sections.push({ id: uid('macros'), kind: 'macros', title: 'Macros', icon: 'macro', group: 'tools', badge: state.macros.modules.reduce((s, m) => s + m.procedures.length, 0) || null });
-    sections.push({ id: uid('archivo'), kind: 'file', title: 'Archivo y actualización', icon: 'file', group: 'tools' });
+    if (ADMIN) {
+      sections.push({ id: uid('macros'), kind: 'macros', title: 'Macros', icon: 'macro', group: 'tools', badge: state.macros.modules.reduce((s, m) => s + m.procedures.length, 0) || null });
+      sections.push({ id: uid('archivo'), kind: 'file', title: 'Archivo y actualización', icon: 'file', group: 'tools' });
+    }
     state.sections = sections;
     state.dashSheet = dash;
   }
@@ -1257,7 +1267,7 @@
     if (by('sheets').length) nav.append(el('div', { class: 'nav-label' }, by('dash').length ? 'Otras hojas' : 'Hojas del archivo'), ...by('sheets').map(link));
     if (by('data').length) nav.append(collapsible('Bases de datos', by('data'), false));
     if (by('hidden').length) nav.append(collapsible('Hojas ocultas', by('hidden'), false));
-    nav.append(el('div', { class: 'nav-label' }, 'Herramientas'), ...by('tools').map(link));
+    if (by('tools').length) nav.append(el('div', { class: 'nav-label' }, 'Administración'), ...by('tools').map(link));
     // si la sección activa está dentro de un grupo plegado, abrirlo
     const active = nav.querySelector(`a[data-id="${currentId()}"]`);
     if (active && active.closest('details')) active.closest('details').open = true;
@@ -1719,13 +1729,13 @@
         el('div', { class: 'hero__text' },
           el('div', { class: 'eyebrow eyebrow--light' }, 'Resumen del tablero'),
           el('h1', { class: 'hero__title', id: 'h-' + sec.id }, title),
-          el('p', { class: 'hero__sub' }, `Hoja «${sheet}» · ${state.file.name}`)),
+          ADMIN ? el('p', { class: 'hero__sub' }, `Hoja «${sheet}» · ${state.file.name}`) : null),
         d.header.period ? el('div', { class: 'hero__period' }, el('span', {}, 'Corte'), el('b', {}, d.header.period)) : null));
 
       // Paneles interactivos disponibles
       const pans = state.sections.filter((x) => x.kind === 'panel');
       if (pans.length) {
-        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Planta, retiros, rotación y vacantes por empresa y mes', dev: 'Inducción y evaluación de desempeño por dirección' };
+        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Mapa social, estructura, rotación, selección y administración de personal', talento: 'Planta, perfil, compensación, retiros y vacaciones', dev: 'Inducción, desempeño y engagement por dirección' };
         node.append(el('h2', { class: 'block-title' }, 'Paneles interactivos'));
         node.append(el('div', { class: 'panel-links' }, ...pans.map((x) => el('a', { class: 'card panel-link', href: '#/' + x.id }, el('span', { class: 'panel-link__icon' }, icon(x.icon, 22)), el('div', {}, el('b', {}, x.title), el('span', { class: 'muted' }, desc[x.panel] || ''))))));
       }
@@ -1736,7 +1746,7 @@
         const t = macroTarget(b.macro);
         const label = (b.text || b.name || (t && (t.proc ? t.proc.name : t.name)) || 'Macro').split('\n')[0];
         if (t && t.section) links.push(el('a', { class: 'chip chip--macro', href: '#/' + t.section.id, title: 'Ejecutaba la macro ' + (t.proc ? t.proc.name : '') }, icon('chev', 12), label));
-        else if (t) links.push(el('a', { class: 'chip chip--macro', href: '#/' + (state.sections.find((s) => s.kind === 'macros') || {}).id, title: 'Ver la macro' }, icon('macro', 13), label));
+        else if (t && ADMIN) links.push(el('a', { class: 'chip chip--macro', href: '#/' + (state.sections.find((s) => s.kind === 'macros') || {}).id, title: 'Ver la macro' }, icon('macro', 13), label));
       }
       if (links.length) node.append(el('div', { class: 'quick-links', 'aria-label': 'Botones del tablero' }, ...links));
 
@@ -1794,7 +1804,7 @@
     dashpart(node, sec) {
       const d = state.dash;
       const p = sec.part;
-      node.append(sectionHead(sec, 'Dashboard' + (d.header.period ? ' · ' + d.header.period : ''), d.header.title ? `${d.header.title} — hoja «${sec.sheet}»` : `Hoja «${sec.sheet}»`, null, sec.icon));
+      node.append(sectionHead(sec, 'Dashboard' + (d.header.period ? ' · ' + d.header.period : ''), ADMIN ? (d.header.title ? `${d.header.title} — hoja «${sec.sheet}»` : `Hoja «${sec.sheet}»`) : d.header.title || null, null, sec.icon));
       // Enlace al panel interactivo del mismo tema
       const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant|mapa social|administraci|equidad|prepension|vacacion|ausent|teletrab/i.test(sec.title) ? 'gh' : null;
       const pan = tema && state.sections.find((x) => x.kind === 'panel' && x.panel === tema);
@@ -2341,6 +2351,7 @@
     const overlay = $('#drop-overlay');
     let depth = 0;
     window.addEventListener('dragenter', (e) => {
+      if (!ADMIN) return;
       if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
       depth++;
       overlay.hidden = false;
@@ -2354,7 +2365,7 @@
       e.preventDefault();
       depth = 0;
       overlay.hidden = true;
-      if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+      if (ADMIN && e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
     });
     const dz = $('#dropzone');
     dz.addEventListener('click', () => input.click());

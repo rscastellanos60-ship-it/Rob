@@ -216,7 +216,7 @@
     const t = tokens();
     const empNombre = EMP.find((e) => e[0] === st.emp)[1];
 
-    root.append(encabezado('Panel de Talento y Compensación', `Reportes diarios de Kactus · corte ${fechaLarga(K.corte)} · ${empNombre}`));
+    root.append(encabezado('Panel de Talento y Compensación', `Corte ${fechaLarga(K.corte)} · ${empNombre}`));
     const tabs = botones(TABS.map(([k, l]) => ({ value: k, label: l })), st.tab, (v) => { st.tab = v; rerender(); }, 'Sección');
     tabs.classList.add('pi-tabs');
     root.append(h('div', { class: 'card pi-filters' },
