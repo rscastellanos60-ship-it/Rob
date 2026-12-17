@@ -1002,6 +1002,7 @@
   }
 
   /* ---------- punto de entrada ---------- */
+  const EXTRA = {}; // paneles registrados desde otros archivos (p. ej. talento.js)
   function render(node, kind, panels, ui) {
     destroyCharts();
     node.innerHTML = '';
@@ -1012,15 +1013,23 @@
       if (kind === 'sst') renderSST(root, panels.sst, api);
       else if (kind === 'gh') renderGH(root, panels.bases, api, ui.config, panels.main);
       else if (kind === 'dev') renderDev(root, panels.induccion, panels.desempeno, api, panels.main);
+      else if (EXTRA[kind]) EXTRA[kind].render(root, panels, api);
     } catch (e) {
       console.error(e);
       root.append(h('div', { class: 'notice notice--error' }, 'No se pudo armar el panel: ' + e.message));
     }
   }
 
+  const titles = { sst: 'Panel de SST', gh: 'Panel de Gestión Humana', dev: 'Panel de Desarrollo' };
   global.Paneles = {
     render,
     setRegister: (fn) => (registerChart = fn),
-    titles: { sst: 'Panel de SST', gh: 'Panel de Gestión Humana', dev: 'Panel de Desarrollo' },
+    titles,
+    registrar(kind, def) {
+      EXTRA[kind] = def;
+      titles[kind] = def.title;
+    },
+    // piezas compartidas para los paneles de otros archivos
+    ui: { h, icono, ICONOS, tokens, alpha, fmtN, fmtP, chart, etiquetas, centro, partir, ajustarEje, tarjeta, kpi, botones, leyenda, barrasMes, realVsMeta, medidor, anillo, torta, listaEstados, encabezado, tabla, ventana, pictograma, contar, ordenar, barrasCat, MES, MES_LARGO, estado: st },
   };
 })(window);

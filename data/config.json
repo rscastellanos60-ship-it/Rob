@@ -10,11 +10,13 @@
     "sst": "sst.enc",
     "bases": "bases.enc",
     "induccion": "induccion.enc",
-    "desempeno": "desempeno.enc"
+    "desempeno": "desempeno.enc",
+    "kactus": "kactus.enc"
   },
   "metas": {
     "rotacion": 0.05,
-    "ans": null
+    "ans": null,
+    "smmlv": 1750905
   },
   "dashboard": {
     "orden": [

@@ -30,9 +30,11 @@
         <option value="bases.enc">Bases del tablero (BD HC, retiros, ANS) → bases.enc</option>
         <option value="induccion.enc">Base de inducción → induccion.enc</option>
         <option value="desempeno.enc">Resultados de desempeño → desempeno.enc</option>
+        <option value="kactus.enc">Reportes diarios de Kactus (los 8 archivos de la carpeta de red) → kactus.enc</option>
       </select>
-      <label for="file">Archivo de Excel</label>
+      <label for="file" id="file-label">Archivo de Excel</label>
       <input id="file" type="file" accept=".xlsx,.xlsm,.xlsb,.xls" required>
+      <p id="kactus-help" hidden style="font-size:13px;margin:8px 0 0">Selecciona a la vez los reportes de la carpeta de red (ReporteConsolidado, ReporteSalariosActivos, ReporteRetirados, ReportePlantaPersonal, ReporteDisponibleVacaciones, ReporteFamiliares, ReporteDirectorio y ReporteAdministracion). Solo se guarda un <b>resumen con cifras agregadas</b>: no se guardan cédulas, direcciones, teléfonos, cuentas bancarias ni salarios individuales.</p>
       <label for="p1">Clave</label>
       <input id="p1" type="password" autocomplete="new-password" required>
       <label for="p2">Repite la clave</label>
@@ -47,26 +49,44 @@
     </form>
   </main>
   <script src="assets/js/cifrado.js"></script>
+  <script src="assets/js/kactus.js"></script>
   <script>
+    const tipoSel = document.getElementById('tipo'), fileIn = document.getElementById('file');
+    tipoSel.addEventListener('change', () => {
+      const k = tipoSel.value === 'kactus.enc';
+      fileIn.multiple = k;
+      document.getElementById('kactus-help').hidden = !k;
+      document.getElementById('file-label').textContent = k ? 'Reportes de Kactus (puedes elegir varios)' : 'Archivo de Excel';
+    });
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();
       const msg = document.getElementById('msg'), go = document.getElementById('go');
-      const file = document.getElementById('file').files[0];
+      const files = Array.from(document.getElementById('file').files);
+      const file = files[0];
+      const nombre = document.getElementById('tipo').value;
       const p1 = document.getElementById('p1').value, p2 = document.getElementById('p2').value;
       if (p1 !== p2) { msg.textContent = 'Las claves no coinciden.'; return; }
       go.disabled = true;
       msg.textContent = 'Cifrando…';
       try {
-        const enc = await Cifrado.encrypt(await file.arrayBuffer(), file.name, p1);
+        let datos = await file.arrayBuffer(), nombreDatos = file.name, extra = '';
+        if (nombre === 'kactus.enc') {
+          msg.textContent = 'Leyendo los reportes…';
+          const r = Kactus.procesar(await Promise.all(files.map(async (f) => ({ name: f.name, buffer: await f.arrayBuffer() }))));
+          if (!r.resumen) throw new Error('no se reconoció ningún reporte de Kactus');
+          datos = new TextEncoder().encode(JSON.stringify(r.resumen)).buffer;
+          nombreDatos = 'kactus.json';
+          extra = ' Reportes leídos: ' + r.reconocidos.map((x) => x.nombre + ' (' + x.filas + ' filas)').join(', ') + '.' + (r.ignorados.length ? ' No se reconoció: ' + r.ignorados.join(', ') + '.' : '') + (r.reconocidos.length < 8 ? ' Ojo: faltan reportes; las secciones que dependen de ellos quedarán vacías.' : '');
+        }
+        const enc = await Cifrado.encrypt(datos, nombreDatos, p1);
         const check = await Cifrado.decrypt(enc, p1);
-        if (check.buffer.byteLength !== file.size) throw new Error('La verificación falló.');
+        if (check.buffer.byteLength !== datos.byteLength) throw new Error('La verificación falló.');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([enc], { type: 'application/octet-stream' }));
-        const nombre = document.getElementById('tipo').value;
         a.download = nombre;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        msg.textContent = 'Listo: se descargó ' + nombre + ' (' + (enc.length / 1048576).toFixed(1).replace('.', ',') + ' MB). Súbelo a la carpeta data/.';
+        msg.textContent = 'Listo: se descargó ' + nombre + ' (' + (enc.length / 1048576).toFixed(1).replace('.', ',') + ' MB). Súbelo a la carpeta data/.' + extra;
       } catch (err) {
         msg.textContent = 'No se pudo cifrar: ' + err.message;
       } finally {
