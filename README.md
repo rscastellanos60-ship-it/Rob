@@ -8,7 +8,7 @@ No necesita servidor ni compilación: es HTML + JavaScript y el Excel se lee en 
 | Sección | Contenido |
 |---|---|
 | **Resumen** | Encabezado de la hoja *Dashboard* (logo, título y fecha de corte), indicadores clave porcentuales y una tarjeta por sección con su gráfico principal. |
-| **Secciones del Dashboard** | La hoja *Dashboard* se divide usando sus rótulos (Estructura, Mapa Social, Rotación General, Selección, Vacaciones, Ausentismo, Teletrabajo, Desarrollo, Seguridad y Salud en el Trabajo…). Cada sección muestra sus gráficos con el mismo tipo y orden que en Excel (incluidos embudos y cascadas), sus indicadores, sus tablas y las tablas pegadas como imagen (EMF). |
+| **Secciones del Dashboard** | La hoja *Dashboard* se divide usando sus rótulos y se muestran en el orden acordado: Mapa Social (incluye Equidad de Género), Estructura, Rotación General (incluye Retiros Generales), Rotación DSC, Control de Retiros, Selección, Administración de personal (Prepensionados, Vacaciones, Ausentismo y Teletrabajo), Desarrollo y SST. El orden y los grupos se cambian en `data/config.json` → `"dashboard"`. Cada sección muestra sus gráficos con el mismo tipo y orden que en Excel, sus indicadores, sus tablas y las tablas pegadas como imagen (EMF). |
 | **Una sección por hoja** | Indicadores con último valor, variación y minigráfico; gráfico configurable (barras, apiladas, líneas, área, dona, transponer, elegir columnas); tabla con búsqueda, orden y descarga CSV. Las hojas a las que llevan las macros y las que alimentan el tablero aparecen primero. |
 | **Macros** | Módulos y procedimientos VBA: qué hacen (navegar, actualizar tablas dinámicas, filtrar, copiar…), qué hojas usan, botones/controles que los ejecutan y el código. |
 | **Archivo y actualización** | Datos del archivo, hojas, nombres definidos e instrucciones. |
@@ -34,11 +34,12 @@ tarjetas con íconos, barras por mes, resultado real vs meta, medidores y anillo
 | Panel | Archivo (en `data/`, cifrado) | Contenido |
 |---|---|---|
 | **SST** | `sst.enc` ← formato TH-ST-FO-082 | Accidentes, días perdidos, ausentismo, frecuencia/severidad vs meta, plan de trabajo, plan de emergencias, requisitos legales y semáforo de OBJETIVOS |
-| **Gestión Humana** | `bases.enc` ← Bases_Tablero | Personas en planta, vacantes, retiros, rotación, oportunidad de contratación (ANS) y personas por sede |
-| **Desarrollo** | `induccion.enc` y `desempeno.enc` | Cumplimiento de inducción y evaluaciones de desempeño; las personas sin calificación cuentan como «Pendiente» o «No entregada» |
+| **Gestión Humana** | `bases.enc` ← Bases_Tablero, más las hojas BD Vacaciones, BD Ausentismo y Encuesta R Voluntaria del tablero | Pestañas en este orden: **Mapa social** (género, equidad de coordinador en adelante, generación, antigüedad, salario, nivel académico, sede), **Estructura** (ejecución HC por mes, tipo de recurso, tipo de contrato con ventana de obra o labor, tabla por dirección con el Total HC resaltado), **Rotación general** (retiros con Rotación = 1 sobre HC, meta máxima 5 %, causales, encuesta de retiro sin totales), **Selección** (estado actual por fase, gestionado mes actual vs anterior, ANS) y **Administración de personal** (prepensionados, vacaciones, ausentismo, teletrabajo). Filtros por mes y por área. |
+| **Desarrollo** | `induccion.enc`, `desempeno.enc` y la hoja Engagement del tablero | En este orden: inducción y entrenamiento (cumplimiento mensual), resultados globales de desempeño, ranking de reconocimiento (10 mejores resultados) y clima (eNPS, engagement, agotamiento). Las personas sin calificación cuentan como «Pendiente» o «No entregada». |
 
-Los paneles solo muestran cifras agregadas (sin nombres ni documentos). Las metas que no vienen en los
-archivos se definen en `data/config.json`, por ejemplo `"metas": { "rotacionMensual": 0.02, "ans": 0.9 }`.
+Algunas vistas muestran nombres (prepensionados, obra o labor, ranking de reconocimiento), por eso todo
+queda detrás de la clave. Las metas que no vienen en los archivos se definen en `data/config.json`, por
+ejemplo `"metas": { "rotacion": 0.05, "ans": 0.9 }`.
 Para revisar otra versión de uno de estos archivos basta con subirlo en **Archivo y actualización → Subir nuevo Excel**: la página reconoce
 de qué panel es.
 

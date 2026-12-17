@@ -69,6 +69,7 @@
 
   // Ícono según el tema del texto (secciones, indicadores, gráficos)
   const TOPICS = [
+    [/administraci[oó]n de personal/i, 'briefcase'],
     [/g[eé]nero|sexo|mujer|femenin/i, 'woman'],
     [/estructura|cargos|ocupaci[oó]n|hc\b|planta/i, 'org'],
     [/mapa social|generaci[oó]n|social/i, 'people'],
@@ -1064,6 +1065,48 @@
   const sheetItems = (n) => (n && state.parts && state.parts.sheets[n] ? state.parts.sheets[n].items : []);
 
   // Divide la hoja Dashboard en partes usando sus rótulos (formas con títulos cortos)
+  // Orden y agrupación de las secciones del Dashboard (acordado en la reunión; se puede cambiar en data/config.json → "dashboard")
+  const DASH_DEFAULT = {
+    orden: ['Mapa Social', 'Estructura', 'Rotación General', 'Rotación DSC', 'Control de Retiros Sin Justa Causa', 'Selección', 'Administración de personal', 'Desarrollo', 'Seguridad y Salud en el Trabajo'],
+    agrupar: {
+      'Mapa Social': ['Equidad de Género'],
+      'Rotación General': ['Retiros Generales'],
+      'Administración de personal': ['Prepensionados', 'Vacaciones', 'Ausentismo', 'Teletrabajo'],
+    },
+  };
+  function agruparPartes(parts) {
+    const cfg = (state.config && state.config.dashboard) || DASH_DEFAULT;
+    const key = (t) => slug(Correcciones.fix(String(t || '')));
+    const find = (t) => parts.find((p) => key(p.title) === key(t));
+    const used = new Set();
+    let out = parts.slice();
+    for (const [target, sources] of Object.entries(cfg.agrupar || {})) {
+      const srcs = sources.map(find).filter((p) => p && !used.has(p));
+      if (!srcs.length) continue;
+      const base = find(target);
+      const members = (base ? [base] : []).concat(srcs);
+      members.forEach((p) => used.add(p));
+      const merged = {
+        title: base ? base.title : target,
+        heading: base ? base.heading : srcs[0].heading,
+        subparts: members,
+        items: members.flatMap((p) => p.items),
+        tables: members.flatMap((p) => p.tables),
+        kpis: members.flatMap((p) => p.kpis),
+        notes: [],
+      };
+      const at = out.indexOf(base || srcs[0]);
+      out = out.filter((p) => !members.includes(p));
+      out.splice(Math.min(at, out.length), 0, merged);
+    }
+    const orden = (cfg.orden || []).map(key);
+    const pos = (p) => {
+      const i = orden.indexOf(key(p.title));
+      return i < 0 ? orden.length : i;
+    };
+    return out.map((p, i) => ({ p, i })).sort((x, y) => pos(x.p) - pos(y.p) || x.i - y.i).map((x) => x.p);
+  }
+
   function dashboardModel(sheet) {
     const items = sheetItems(sheet).filter((i) => !(i.type === 'shape' && FALLBACK_RE.test(i.text || '')));
     const a = state.sheets[sheet] || { tables: [], kpis: [] };
@@ -1109,6 +1152,11 @@
     const all = parts.filter((p) => p.items.length || p.tables.length || p.kpis.length);
     if (general.items.length || general.tables.length || (!useParts && general.kpis.length)) all.unshift(general);
     const header = A.sheetHeader(a);
+    if (useParts) {
+      const grouped = agruparPartes(all);
+      all.length = 0;
+      all.push(...grouped);
+    }
     return { sheet, parts: all, headline, logo, header, buttons: items.filter((i) => (i.type === 'control' && i.control === 'Button') || ((i.type === 'shape' || i.type === 'image') && i.macro)), split: useParts };
   }
 
@@ -1571,9 +1619,16 @@
 
   // Contenido de una parte del Dashboard: indicadores, gráficos en su disposición y tablas
   function renderPart(node, p, sheet, opts) {
+    if (p.subparts) {
+      p.subparts.forEach((sp, i) => {
+        if (i > 0 || opts.skipKpis || sp.title !== p.title) node.append(el('h2', { class: 'block-title' }, Correcciones.fix(sp.title)));
+        renderPart(node, sp, sheet, { ...opts, skipKpis: false, noTitle: true });
+      });
+      return;
+    }
     if (p.kpis.length && !opts.skipKpis) node.append(el('div', { class: 'kpi-grid', style: { marginBottom: '16px' } }, ...p.kpis.map(kpiCard)));
     if (p.items.length) {
-      if (opts.skipKpis && p.title !== 'General') node.append(el('h2', { class: 'block-title' }, p.title));
+      if (opts.skipKpis && !opts.noTitle && p.title !== 'General') node.append(el('h2', { class: 'block-title' }, p.title));
       const grid = el('div', { class: 'dash-grid' });
       const models = new Map(p.items.filter((it) => it.type === 'chart').map((it) => [it, chartModelFor(it, sheet, p.title)]));
       for (let { it, span, height } of isPieSection(p.title) ? packCards(p.items, models) : layoutItems(p.items)) {
@@ -1740,7 +1795,7 @@
       const p = sec.part;
       node.append(sectionHead(sec, 'Dashboard' + (d.header.period ? ' · ' + d.header.period : ''), d.header.title ? `${d.header.title} — hoja «${sec.sheet}»` : `Hoja «${sec.sheet}»`, null, sec.icon));
       // Enlace al panel interactivo del mismo tema
-      const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant/i.test(sec.title) ? 'gh' : null;
+      const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant|mapa social|administraci|equidad|prepension|vacacion|ausent|teletrab/i.test(sec.title) ? 'gh' : null;
       const pan = tema && state.sections.find((x) => x.kind === 'panel' && x.panel === tema);
       if (pan) node.append(el('div', { class: 'quick-links' }, el('a', { class: 'chip', href: '#/' + pan.id }, icon(pan.icon, 14), 'Ver ' + pan.title.toLowerCase().replace(/^panel/, 'el panel'))));
       renderPart(node, p, sec.sheet, {});
@@ -2043,6 +2098,13 @@
       state.sheets[n] = ws ? A.analyzeSheet(ws, n) : { name: n, tables: [], kpis: [], texts: [] };
     }
     state.macros = VBA.readMacros(wb, buffer);
+    // datos del tablero principal que usan los paneles (vacaciones, ausentismo, encuesta de retiro, clima)
+    try {
+      state.panels.main = PanelesDatos.parseMain(wb);
+    } catch (e) {
+      console.warn('No se pudieron leer las bases del tablero para los paneles', e);
+      state.panels.main = null;
+    }
     state.file = { ...meta, loadedAt: meta.loadedAt || Date.now() };
     for (const [, e] of state.charts) e.chart && e.chart.destroy();
     state.charts.clear();
@@ -2307,7 +2369,7 @@
 
   // Descifra (si hace falta) y resume los archivos de los paneles; uno subido en este navegador tiene prioridad
   async function loadPanels(pass) {
-    const kinds = Object.keys(state.panels);
+    const kinds = Object.keys(state.panels).filter((k) => k !== 'main');
     await Promise.all(kinds.map(async (kind) => {
       try {
         const local = await store.get('panel:' + kind);

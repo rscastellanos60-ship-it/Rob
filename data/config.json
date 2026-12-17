@@ -13,7 +13,34 @@
     "desempeno": "desempeno.enc"
   },
   "metas": {
-    "rotacionMensual": null,
+    "rotacion": 0.05,
     "ans": null
+  },
+  "dashboard": {
+    "orden": [
+      "Mapa Social",
+      "Estructura",
+      "Rotación General",
+      "Rotación DSC",
+      "Control de Retiros Sin Justa Causa",
+      "Selección",
+      "Administración de personal",
+      "Desarrollo",
+      "Seguridad y Salud en el Trabajo"
+    ],
+    "agrupar": {
+      "Mapa Social": [
+        "Equidad de Género"
+      ],
+      "Rotación General": [
+        "Retiros Generales"
+      ],
+      "Administración de personal": [
+        "Prepensionados",
+        "Vacaciones",
+        "Ausentismo",
+        "Teletrabajo"
+      ]
+    }
   }
 }
