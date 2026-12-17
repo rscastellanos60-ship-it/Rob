@@ -206,10 +206,10 @@
     if (y <= 1996) return 'Millennials';
     return 'Generación Z';
   }
-  const NIVEL_ORDEN = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría', 'Doctorado', 'Sin dato'];
+  const NIVEL_ORDEN = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría', 'Doctorado', 'Sin datos'];
   function nivelAcad(s) {
     const n = norm(s);
-    if (!n || n === '0') return 'Sin dato';
+    if (!n || n === '0') return 'Sin datos';
     if (/DOCTOR|PH ?D/.test(n)) return 'Doctorado';
     if (/MAESTR|MAGIST/.test(n)) return 'Maestría';
     if (/ESPECIALI/.test(n)) return 'Especialización';
@@ -221,7 +221,7 @@
   }
   function fondo(s) {
     const n = norm(s);
-    if (!n || n === '0') return 'Sin dato';
+    if (!n || n === '0') return 'Sin datos';
     if (/COLPENSIONES/.test(n)) return 'Colpensiones';
     if (/PORVENIR/.test(n)) return 'Porvenir';
     if (/PROTECCION/.test(n)) return 'Protección';
@@ -232,7 +232,7 @@
   }
   function eps(s) {
     const n = norm(s).replace(/\s*-?\s*EPS\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!n || n === '0') return 'Sin dato';
+    if (!n || n === '0') return 'Sin datos';
     if (/SANITAS/.test(n)) return 'Sanitas';
     if (/NUEVA/.test(n)) return 'Nueva EPS';
     if (/SALUD TOTAL/.test(n)) return 'Salud Total';
@@ -247,7 +247,7 @@
   }
   function contrato(s) {
     const n = norm(s);
-    if (!n || n === '0') return 'Sin dato';
+    if (!n || n === '0') return 'Sin datos';
     if (/INDEFINIDO/.test(n)) return 'Indefinido';
     if (/FIJO/.test(n)) return 'Término fijo';
     if (/OBRA|LABOR/.test(n)) return 'Obra o labor';
@@ -262,7 +262,7 @@
     if (/PASANT/.test(n)) return 'Apoyo de pasantía';
     if (/SOSTENIMIENTO|APRENDIZ/.test(n)) return 'Cuota de sostenimiento';
     if (/SALARIO|SICO/.test(n)) return 'Salario básico';
-    return titulo(s) || 'Sin dato';
+    return titulo(s) || 'Sin datos';
   }
 
   // Profesión sin distinción de género («Abogada» y «Abogado» → Derecho)
@@ -413,6 +413,11 @@
       porUnidadGenero[p.unidad] = porUnidadGenero[p.unidad] || { Mujeres: 0, Hombres: 0 };
       porUnidadGenero[p.unidad][p.g]++;
     }
+    const nivelPorUnidad = {};
+    for (const p of P) {
+      nivelPorUnidad[p.unidad] = nivelPorUnidad[p.unidad] || {};
+      nivelPorUnidad[p.unidad][p.nivel] = (nivelPorUnidad[p.unidad][p.nivel] || 0) + 1;
+    }
     const lideres = P.filter((p) => p.lider);
     const edades = P.map((p) => p.edad).filter((e) => e != null);
     const antig = P.map((p) => p.antig).filter((e) => e != null);
@@ -430,12 +435,13 @@
       antiguedad: cuenta(P, (p) => rangoAntig(p.antig)),
       generacion: cuenta(P, (p) => generacion(p.anioNac)),
       nivel: cuenta(P, (p) => p.nivel),
+      nivelPorUnidad,
       posgrado,
       profesiones: Object.fromEntries(Object.entries(profesiones).sort((a, b) => b[1] - a[1]).slice(0, 12)),
       fondos: cuenta(rows, (r) => fondo(r.FONDO_PENSIONES)),
       eps: cuenta(rows, (r) => eps(r.EPS)),
       cumpleanos: Array.from({ length: 12 }, (_, i) => P.filter((p) => p.mesNac === i).length),
-      nacionalidad: cuenta(rows, (r) => (/COLOMBIAN/.test(norm(r.NACIONALIDAD)) ? 'Colombiana' : norm(r.NACIONALIDAD) && norm(r.NACIONALIDAD) !== '0' ? 'Extranjera' : 'Sin dato')),
+      nacionalidad: cuenta(rows, (r) => (/COLOMBIAN/.test(norm(r.NACIONALIDAD)) ? 'Colombiana' : norm(r.NACIONALIDAD) && norm(r.NACIONALIDAD) !== '0' ? 'Extranjera' : 'Sin datos')),
       porSede: cuenta(P, (p) => p.sede),
       porUnidadGenero,
       lideres: { n: lideres.length, mujeres: lideres.filter((p) => p.g === 'Mujeres').length },

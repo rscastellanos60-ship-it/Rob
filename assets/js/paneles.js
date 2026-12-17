@@ -511,9 +511,9 @@
           h('td', {}, h('span', { class: 'pi-sem pi-sem--' + (cumple == null ? 'na' : cumple ? 'ok' : 'no') }, icono(cumple == null ? 'menos' : cumple ? 'check' : 'equis', 18))),
           h('td', {}, o.label, h('div', { class: 'pi-muted' }, o.proceso || '')),
           h('td', { class: 'num' }, fmtP(o.meta, 1)),
-          h('td', { class: 'num' }, o.error ? 'Sin dato' : fmtP(o.result, 1)),
+          h('td', { class: 'num' }, o.error ? 'Sin datos' : fmtP(o.result, 1)),
           h('td', {}, o.better === 'lower' ? 'Menor es mejor' : 'Mayor es mejor'),
-          h('td', {}, cumple == null ? 'Sin dato' : cumple ? 'Cumple' : 'No cumple'));
+          h('td', {}, cumple == null ? 'Sin datos' : cumple ? 'Cumple' : 'No cumple'));
       });
       c7._body.append(h('div', { class: 'table-scroll pi-table' }, h('table', { class: 'data' },
         h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Indicador'), h('th', { class: 'num' }, 'Meta'), h('th', { class: 'num' }, 'Resultado'), h('th', {}, 'Criterio'), h('th', {}, 'Estado'))),
@@ -536,7 +536,7 @@
     const t = tokens();
     const total = mujeres + hombres;
     if (!total) {
-      card._body.append(h('p', { class: 'pi-note' }, 'Sin personas para este filtro.'));
+      card._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       return;
     }
     const items = [
@@ -599,7 +599,7 @@
   function barrasCat(card, o, { color, orden, format, height } = {}) {
     const keys = ordenar(o, orden);
     if (!keys.length) {
-      card._body.append(h('p', { class: 'pi-note' }, 'Sin datos para este filtro.'));
+      card._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       return;
     }
     barrasMes(card, { labels: keys, series: [{ name: 'Personas', values: keys.map((k) => o[k]), color: color || tokens().s[0] }], format, height: height || Math.max(170, keys.length * 34 + 30) });
@@ -616,10 +616,10 @@
     ['admin', 'Administración de personal'],
   ];
   const ORDEN_ANTIG = ['Menor 1 año', 'Entre 1 y 5 años', 'Entre 5 y 10 años', 'Entre 10 y 15 años', 'Entre 15 y 20 años', 'Mayor 20 años'];
-  const ORDEN_ACAD = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría', 'Doctorado', 'Sin dato'];
+  const ORDEN_ACAD = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría', 'Doctorado', 'Sin datos'];
   const ORDEN_GEN = ['Baby boomers', 'Generación X', 'Millennials', 'Generación Z', 'Generación Alfa'];
 
-  function renderGH(root, data, ui, config, main) {
+  function renderGH(root, data, ui, config, main, kactus) {
     const s = st.gh;
     const months = data.months;
     if (!s.tab) s.tab = 'mapa';
@@ -679,11 +679,19 @@
       const sal = contar(personas, (p) => p.salario);
       const sk = ordenar(sal);
       torta(c5, { labels: sk, values: sk.map((k) => sal[k]) });
-      const c6 = add(tarjeta('Nivel académico', null, 6));
-      barrasCat(c6, contar(personas, (p) => p.acad), { orden: ORDEN_ACAD, color: t.s[4] });
+      // Formación: reporte consolidado de Kactus (Fedepalma), con el filtro de área
+      const perfilK = kactus && kactus.empresas && kactus.empresas.FEDEPALMA && kactus.empresas.FEDEPALMA.perfil;
+      const nivel = perfilK ? (s.area === 'TODAS' ? perfilK.nivel : (perfilK.nivelPorUnidad || {})[s.area]) : null;
+      const nTot = nivel ? Object.values(nivel).reduce((a, b) => a + b, 0) : 0;
+      const nPos = nivel ? ['Especialización', 'Maestría', 'Doctorado'].reduce((a, k) => a + (nivel[k] || 0), 0) : 0;
+      const c6 = add(tarjeta('Formación académica', null, 6));
+      if (nTot) {
+        barrasCat(c6, nivel, { orden: ORDEN_ACAD, color: t.s[4] });
+        c6._body.append(h('p', { class: 'pi-note' }, `${fmtN(nPos)} de ${fmtN(nTot)} personas con posgrado (${fmtP(nPos / nTot, 0)}).`));
+      } else c6._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       const c7 = add(tarjeta('Distribución geográfica', null, 6));
       barrasCat(c7, contar(personas, (p) => p.sede || 'Sin sede'), { color: t.s[0] });
-      root.append(h('p', { class: 'pi-foot' }, 'Fuente: listado de personal del mes. Estado civil: la base de personal aún no trae esta columna; cuando se agregue se mostrará aquí.'));
+      root.append(h('p', { class: 'pi-foot' }, `Fuente: listado de personal del mes. Formación académica: reporte consolidado de Kactus${kactus && kactus.corte ? ' (corte ' + kactus.corte.split('-').reverse().join('/') + ')' : ''}.`));
     }
 
     if (s.tab === 'estructura') {
@@ -709,7 +717,7 @@
       const c2 = add(tarjeta('Tipo de recurso HC', null, 5));
       const rec = contar(rows.filter((x) => x.recurso), (x) => x.recurso);
       if (Object.keys(rec).length) barrasCat(c2, rec, { color: t.s[2] });
-      else c2._body.append(h('p', { class: 'pi-note' }, 'La base HC no trae el tipo de recurso para este mes.'));
+      else c2._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       // Tabla por dirección con el total resaltado
       const c3 = add(tarjeta('HC por dirección', null, 7));
       const dirs = ordenar(contar(rows, (x) => x.area));
@@ -770,11 +778,11 @@
       const c4 = add(tarjeta('Encuesta de retiro: motivos', null, 6));
       const em = contar(enc.filter((e) => e.encuesta), (e) => e.encuesta);
       if (Object.keys(em).length) barrasCat(c4, em, { color: t.s[2] });
-      else c4._body.append(h('p', { class: 'pi-note' }, 'Sin respuestas de encuesta.'));
+      else c4._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       const en = contar(enc.filter((e) => e.entrevista), (e) => e.entrevista);
       c4._body.append(h('h4', { class: 'pi-subtitle' }, 'Entrevista de retiro'));
       if (Object.keys(en).length) barrasCat(c4, en, { color: t.s[4] });
-      else c4._body.append(h('p', { class: 'pi-note' }, 'La entrevista de retiro se registra aparte de la encuesta; aún no hay motivos de entrevista diligenciados.'));
+      else c4._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       root.append(h('p', { class: 'pi-foot' }, 'Fuente: base de retiros para rotación (columna Rotación 0/1) y base HC. La encuesta de retiro se muestra sin totales.'));
     }
 
@@ -808,7 +816,7 @@
           ].filter(Boolean),
           height: Math.max(180, gk.length * 46 + 40),
         });
-      else c2._body.append(h('p', { class: 'pi-note' }, 'Sin vacantes gestionadas en estos meses.'));
+      else c2._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       const c3 = add(tarjeta('Oportunidad de contratación (ANS)', null, 6));
       medidor(c3, { value: cumple + noCumple ? cumple / (cumple + noCumple) : null, meta: metas.ans != null ? +metas.ans : null, note: `Vacantes contratadas dentro del tiempo del ANS · enero a ${MES_LARGO[m]}` });
       const c4 = add(tarjeta('Vacantes contratadas vs en proceso', null, 6));
@@ -835,7 +843,7 @@
         kpi({ icon: 'casa', color: 'azul', value: fmtN(tele), label: 'Personas en teletrabajo', sub: 'Con acuerdo vigente' }));
       const c1 = add(tarjeta(`Prepensionados (${pre.length})`, null, 7));
       if (pre.length) tabla(c1, { headers: ['Nombre', 'Edad', 'Régimen pensional', 'Dirección'], rows: pre.map((p) => [p.nombre, p.edad != null ? fmtN(p.edad) : '—', p.regimen, corto(p.area)]), numeric: [1] });
-      else c1._body.append(h('p', { class: 'pi-note' }, 'No hay prepensionados para este filtro.'));
+      else c1._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       const c2 = add(tarjeta('Régimen pensional', null, 5));
       const reg = contar(personas, (p) => p.regimen);
       const rk = ordenar(reg);
@@ -850,7 +858,7 @@
       const mot = {};
       ausMes.forEach((a) => (mot[a.motivo] = (mot[a.motivo] || 0) + a.horas));
       if (Object.keys(mot).length) barrasCat(c5, mot, { color: t.s[5], format: (v) => fmtN(v, 1) + ' h' });
-      else c5._body.append(h('p', { class: 'pi-note' }, 'Sin registros de ausentismo.'));
+      else c5._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       const c6 = add(tarjeta('Teletrabajo: número de personas', null, 6));
       barrasCat(c6, contar(personas, (p) => p.teletrabajo), { color: t.s[2] });
       root.append(h('p', { class: 'pi-foot' }, 'Fuentes: listado de personal (prepensionados, régimen pensional y teletrabajo; con filtro de área), base de vacaciones y consulta de ausentismo de Kactus del tablero principal (sin filtro de área; se muestra el último mes disponible).'));
@@ -976,7 +984,7 @@
       root.append(h('div', { class: 'pi-grid' }, c7));
       if (top.length)
         tabla(c7, { headers: ['#', 'Nombre', 'Cargo', 'Dirección', 'Nivel', 'Resultado'], rows: top.map((r, i) => [String(i + 1), r.nombre, r.cargo, corto(r.unidad), r.nivel, fmtP(r.resultado, 1)]), resaltar: 5, numeric: [0, 5] });
-      else c7._body.append(h('p', { class: 'pi-note' }, 'Sin evaluaciones calificadas para este filtro.'));
+      else c7._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
     }
 
     // 4. Clima: eNPS, engagement (gestión de desempeño) y agotamiento (sentido de pertenencia)
@@ -1011,7 +1019,7 @@
     const api = { rerender: () => render(node, kind, panels, ui), config: ui.config };
     try {
       if (kind === 'sst') renderSST(root, panels.sst, api);
-      else if (kind === 'gh') renderGH(root, panels.bases, api, ui.config, panels.main);
+      else if (kind === 'gh') renderGH(root, panels.bases, api, ui.config, panels.main, panels.kactus);
       else if (kind === 'dev') renderDev(root, panels.induccion, panels.desempeno, api, panels.main);
       else if (EXTRA[kind]) EXTRA[kind].render(root, panels, api);
     } catch (e) {

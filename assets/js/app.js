@@ -817,7 +817,7 @@
   // Tarjeta para un gráfico que en Excel usa los mismos datos que otro
   function copyCard(model) {
     return el('div', { class: 'card text-card placeholder-card' }, icon('chart', 22), el('div', {}, el('b', {}, model.title),
-      el('p', {}, `En el Excel este gráfico todavía usa los mismos datos que «${model.copyOf}», así que no se muestran aquí para no presentar cifras equivocadas. Para verlo, en Excel cambia sus datos (clic derecho sobre el gráfico → Seleccionar datos) por la tabla que le corresponde.`)));
+      el('p', {}, 'Sin datos')));
   }
 
   // Gráficos de una hoja que apuntan exactamente a los mismos rangos que uno anterior
@@ -1650,7 +1650,7 @@
         } else if (it.type === 'image' && it.unsupported && renderEmf(it)) {
           card = el('div', { class: 'card image-card image-card--big emf-card' }, renderEmf(it));
         } else if (it.type === 'image' && it.unsupported) {
-          card = el('div', { class: 'card text-card placeholder-card' }, icon('image', 22), el('div', {}, el('b', {}, 'Imagen pegada en el Excel'), el('p', {}, `Esta parte del Dashboard es una imagen ${it.unsupported} (por ejemplo, una tabla pegada como imagen) que el navegador no puede mostrar. Para verla aquí, pégala en Excel como imagen PNG o como tabla con valores.`)));
+          card = el('div', { class: 'card text-card placeholder-card' }, icon('image', 22), el('div', {}, el('b', {}, it.descr || it.name || 'Imagen'), el('p', {}, 'Sin datos')));
         } else if (it.type === 'image') {
           card = el('div', { class: 'card image-card image-card--big' }, el('img', { src: it.src, alt: it.descr || it.name || 'Imagen del tablero', loading: 'lazy' }));
         } else {
@@ -1869,7 +1869,7 @@
       const procs = mods.flatMap((m) => m.procedures.map((p) => ({ ...p, module: m })));
       node.append(sectionHead(sec, 'Automatización', 'Lo que hacen las macros del archivo, qué hojas usan y cómo se reflejan en las secciones de esta página. Las macros no se ejecutan en el navegador: sus resultados ya están en los datos del archivo.'));
       if (!state.macros.available) {
-        node.append(el('div', { class: 'card', style: { padding: '18px' } }, el('p', { style: { margin: 0 } }, 'Este archivo no contiene macros. Si tu libro original es .xlsm (o .xls con macros), súbelo en ese formato para ver aquí el detalle.')));
+        node.append(el('div', { class: 'card', style: { padding: '18px' } }, el('p', { style: { margin: 0 } }, 'Sin datos')));
         return;
       }
       if (state.macros.error) node.append(el('div', { class: 'notice notice--error' }, 'Las macros no se pudieron leer por completo: ' + state.macros.error));
@@ -1989,14 +1989,9 @@
         node.append(el('div', { class: 'card' }, el('div', { class: 'table-scroll' }, nt)));
       }
 
-      node.append(el('h2', { class: 'block-title' }, 'Cómo actualizar la página'));
-      node.append(el('div', { class: 'card', style: { padding: '18px 20px' } },
-        el('ol', { class: 'steps' },
-          el('li', {}, 'Actualiza el Excel como siempre (ejecuta las macros y guarda el archivo en Excel para que los gráficos queden con los valores al día).'),
-          el('li', {}, el('b', {}, 'Rápido, solo en tu equipo: '), 'pulsa «Subir nuevo Excel» aquí abajo (o arrastra el archivo sobre la página). Se guarda en este navegador para la próxima visita.'),
-          el('li', {}, el('b', {}, 'Para todos los que abren la página: '), 'reemplaza el archivo en la carpeta ', el('code', { class: 'inline' }, 'data/'), ' del repositorio con el mismo nombre que indica ', el('code', { class: 'inline' }, 'data/config.json'), '.')),
-        el('div', { style: { display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' } },
-          el('button', { class: 'btn btn--primary', onclick: () => $('#file-input').click() }, icon('upload', 16), 'Subir nuevo Excel'),
+      node.append(el('div', { class: 'card', style: { padding: '18px 20px', marginTop: '16px' } },
+        el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn btn--primary', onclick: () => $('#file-input').click() }, icon('upload', 16), 'Actualizar archivos'),
           f.source === 'local' ? el('button', { class: 'btn', onclick: forgetLocal }, 'Olvidar archivo de este navegador') : null)));
     },
   };
