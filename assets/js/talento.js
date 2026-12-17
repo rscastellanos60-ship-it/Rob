@@ -40,7 +40,7 @@
     return `${d} de ${MES_LARGO[m - 1]} de ${y}`;
   };
   const sumV = (o) => Object.values(o || {}).reduce((a, b) => a + (b || 0), 0);
-  const vacio = (card, txt) => card._body.append(h('p', { class: 'pi-note' }, txt || 'Sin datos en los reportes para esta empresa.'));
+  const vacio = (card, txt) => card._body.append(h('p', { class: 'pi-note' }, txt || 'Sin datos'));
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // KPI con número que «cuenta» hasta su valor
@@ -106,7 +106,7 @@
   function rangos(card, { items, height }) {
     const t = tokens();
     const ok = items.filter((x) => x.med != null);
-    if (!ok.length) return vacio(card, 'No hay grupos con suficientes personas para mostrar.');
+    if (!ok.length) return vacio(card);
     card._body.append(leyenda([{ label: 'Entre el 25 % y el 75 % de las personas', color: alpha(t.s[2], 0.55) }, { label: 'Mediana', color: t.s[1] }]));
     const labels = ok.map((x) => x.label);
     chart(card._body, height || Math.max(220, ok.length * 34 + 50), () => ({
@@ -313,7 +313,7 @@
       const gk = ['Baby boomers', 'Generación X', 'Millennials', 'Generación Z'].filter((k) => P.generacion[k]);
       torta(c3, { labels: gk, values: gk.map((k) => P.generacion[k]) });
       const c4 = add('Nivel académico', 4);
-      barrasH(c4, P.nivel, { orden: ['Doctorado', 'Maestría', 'Especialización', 'Profesional', 'Tecnólogo', 'Técnico', 'Bachiller', 'Sin dato'], color: t.s[4] });
+      barrasH(c4, P.nivel, { orden: ['Doctorado', 'Maestría', 'Especialización', 'Profesional', 'Tecnólogo', 'Técnico', 'Bachiller', 'Sin datos'], color: t.s[4] });
       const c5 = add('Antigüedad', 4);
       barrasH(c5, P.antiguedad, { orden: ['Menos de 1 año', '1 a 3 años', '3 a 5 años', '5 a 10 años', '10 a 15 años', '15 a 20 años', 'Más de 20 años'], color: t.s[2] });
       const us = Object.keys(P.porUnidadGenero).sort((a, b) => sumV(P.porUnidadGenero[b]) - sumV(P.porUnidadGenero[a]));
@@ -356,7 +356,7 @@
       // Brecha de género
       const c2 = add('Brecha salarial de género', 5);
       const B = C.brecha;
-      if (B.oculto) vacio(c2, 'No hay suficientes personas de cada género para comparar.');
+      if (B.oculto) vacio(c2);
       else {
         const b = B.brechaMed;
         c2._body.append(h('div', { class: 'tl-gap' },
@@ -372,7 +372,7 @@
       const brechaChart = (title, obj, orden, span) => {
         const keys = (orden || Object.keys(obj)).filter((k) => obj[k] && !obj[k].oculto);
         const c = add(title, span);
-        if (!keys.length) return vacio(c, 'No hay grupos con al menos 3 mujeres y 3 hombres.');
+        if (!keys.length) return vacio(c);
         barrasMes(c, { labels: keys.map(corto), series: [{ name: 'Mujeres', values: keys.map((k) => obj[k].mujeres.med), color: t.s[0] }, { name: 'Hombres', values: keys.map((k) => obj[k].hombres.med), color: t.s[1] }], format: (v) => mill(v, 1), height: Math.max(200, keys.length * 56 + 40) });
         c._body.append(h('p', { class: 'pi-note' }, 'Salario mediano. Solo grupos con al menos 3 mujeres y 3 hombres.'));
       };

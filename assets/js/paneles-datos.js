@@ -249,7 +249,7 @@
   const canon = {
     nivelAcad(s) {
       const n = norm(s);
-      if (!n) return 'Sin dato';
+      if (!n) return 'Sin datos';
       if (/doctor/.test(n)) return 'Doctorado';
       if (/magist|maestr/.test(n)) return 'Maestría';
       if (/especiali/.test(n)) return 'Especialización';
@@ -264,13 +264,13 @@
       if (/integral/.test(n)) return 'Salario integral';
       if (/basico/.test(n)) return 'Salario básico';
       if (/pasant|apoyo/.test(n)) return 'Apoyo de pasantía';
-      return n ? titleCase(s) : 'Sin dato';
+      return n ? titleCase(s) : 'Sin datos';
     },
     genero(s) {
       const n = norm(s);
       if (n === 'f' || n.startsWith('fem') || n.startsWith('muj')) return 'Femenino';
       if (n === 'm' || n.startsWith('masc') || n.startsWith('hom')) return 'Masculino';
-      return 'Sin dato';
+      return 'Sin datos';
     },
     generacion(s) {
       const n = norm(String(s).replace(/\u00a0/g, ' '));
@@ -279,7 +279,7 @@
       if (/generacion z/.test(n)) return 'Generación Z';
       if (/baby/.test(n)) return 'Baby boomers';
       if (/alfa/.test(n)) return 'Generación Alfa';
-      return n ? titleCase(s) : 'Sin dato';
+      return n ? titleCase(s) : 'Sin datos';
     },
     equidad(s) {
       const n = norm(s);
@@ -299,7 +299,7 @@
       if (/pasant|estudiante/.test(n)) return 'Pasantía';
       if (/temporal/.test(n)) return 'Temporal';
       if (/vacante/.test(n)) return 'Vacante';
-      return n ? titleCase(s) : 'Sin dato';
+      return n ? titleCase(s) : 'Sin datos';
     },
   };
 
@@ -360,11 +360,11 @@
             edad: num(cellAt(ws, r, cEdad)),
             genero: canon.genero(v(r, cGen)),
             generacion: canon.generacion(v(r, cGener)),
-            antiguedad: v(r, cAnt) || 'Sin dato',
-            regimen: v(r, cReg) || 'Sin dato',
+            antiguedad: v(r, cAnt) || 'Sin datos',
+            regimen: v(r, cReg) || 'Sin datos',
             prepensionado: /prepension/.test(norm(v(r, cPre))),
             equidad: canon.equidad(v(r, cEq)),
-            teletrabajo: v(r, cTel) || 'Sin dato',
+            teletrabajo: v(r, cTel) || 'Sin datos',
           });
         }
       }
@@ -445,7 +445,7 @@
         for (let r = hr.r + 1; r <= hr.r2; r++) {
           const m = monthKey(dateOf(cellAt(ws, r, cMes)));
           if (!m) continue;
-          out.vacaciones.push({ m, dias: num(cellAt(ws, r, cDias)) || 0, clasif: (txt(cellAt(ws, r, cCla)) || 'Sin dato').replace('perído', 'período'), nombre: titleCase(`${txt(cellAt(ws, r, cApe))} ${txt(cellAt(ws, r, cNom))}`) });
+          out.vacaciones.push({ m, dias: num(cellAt(ws, r, cDias)) || 0, clasif: (txt(cellAt(ws, r, cCla)) || 'Sin datos').replace('perído', 'período'), nombre: titleCase(`${txt(cellAt(ws, r, cApe))} ${txt(cellAt(ws, r, cNom))}`) });
         }
       }
     }
