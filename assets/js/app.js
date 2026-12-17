@@ -1735,7 +1735,7 @@
       // Paneles interactivos disponibles
       const pans = state.sections.filter((x) => x.kind === 'panel');
       if (pans.length) {
-        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Mapa social, estructura, rotación, selección y administración de personal', talento: 'Planta, perfil, compensación, retiros y vacaciones', dev: 'Inducción, desempeño y engagement por dirección' };
+        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Mapa social, estructura, rotación, selección y administración de personal', talento: 'Planta, perfil, retiros, vacaciones y contratos', dev: 'Inducción, desempeño y engagement por dirección' };
         node.append(el('h2', { class: 'block-title' }, 'Paneles interactivos'));
         node.append(el('div', { class: 'panel-links' }, ...pans.map((x) => el('a', { class: 'card panel-link', href: '#/' + x.id }, el('span', { class: 'panel-link__icon' }, icon(x.icon, 22)), el('div', {}, el('b', {}, x.title), el('span', { class: 'muted' }, desc[x.panel] || ''))))));
       }
@@ -2160,7 +2160,7 @@
     }
     if (reportes.length) {
       try {
-        const r = Kactus.procesar(reportes, { smmlv: (state.config.metas || {}).smmlv || null });
+        const r = Kactus.procesar(reportes);
         if (!r.resumen) {
           toast('No se reconoció ningún reporte de Kactus');
         } else {

@@ -6,14 +6,14 @@
  *   2. arma un RESUMEN AGREGADO por empresa (Fedepalma, Cenipalma, todas).
  *
  * Privacidad: el resumen no guarda cédulas, direcciones, teléfonos, cuentas bancarias,
- * correos, nombres de familiares ni salarios individuales. Los grupos salariales con
- * menos de 3 personas se ocultan. La única lista con nombres es la de contratos que
+ * correos, nombres de familiares ni NINGUNA cifra de salarios (ni individual ni agregada):
+ * del reporte de salarios de activos solo se usan el tipo y la fecha de vencimiento del
+ * contrato y el conteo de personas. La única lista con nombres es la de contratos que
  * vencen en los próximos 60 días (nombre, cargo, unidad y fecha), para poder gestionarlos.
  */
 (function (global) {
   'use strict';
 
-  const MIN_GRUPO = 3; // tamaño mínimo para publicar una cifra salarial
   const EMPRESAS = ['TODAS', 'FEDEPALMA', 'CENIPALMA'];
 
   /* ---------- lectura ---------- */
@@ -164,11 +164,6 @@
     const p = (sorted.length - 1) * q, i = Math.floor(p);
     return sorted[i] + (sorted[Math.min(i + 1, sorted.length - 1)] - sorted[i]) * (p - i);
   }
-  function stats(vals) {
-    const s = vals.filter((v) => v != null && isFinite(v)).sort((a, b) => a - b);
-    if (s.length < MIN_GRUPO) return { n: s.length, oculto: s.length > 0 };
-    return { n: s.length, total: Math.round(sum(s)), prom: Math.round(sum(s) / s.length), med: Math.round(cuantil(s, 0.5)), p25: Math.round(cuantil(s, 0.25)), p75: Math.round(cuantil(s, 0.75)) }; // sin mínimos ni máximos: podrían identificar a una persona
-  }
   const grupoEmpresa = (e) => {
     const n = norm(e);
     return n === 'FEDEPALMA' || n === 'CENIPALMA' ? n : 'OTRAS';
@@ -317,7 +312,6 @@
     return titulo(s);
   }
   const ANTIG_SALIDA = [['Menos de 3 meses', 0, 0.25], ['3 a 6 meses', 0.25, 0.5], ['6 a 12 meses', 0.5, 1], ['1 a 2 años', 1, 2], ['2 a 5 años', 2, 5], ['5 a 10 años', 5, 10], ['Más de 10 años', 10, 99]];
-  const BANDAS = [['Hasta 1 SMMLV', 0, 1.0001], ['1 a 2 SMMLV', 1.0001, 2], ['2 a 3 SMMLV', 2, 3], ['3 a 5 SMMLV', 3, 5], ['5 a 8 SMMLV', 5, 8], ['8 a 12 SMMLV', 8, 12], ['Más de 12 SMMLV', 12, 1e9]];
 
   /* ---------- resumen ---------- */
   // reportes: { planta: {rows}, salarios: {rows}, ... } — los que haya
@@ -325,39 +319,22 @@
     const corte = opts.corte ? new Date(opts.corte + 'T00:00:00Z') : new Date();
     const R = (k) => (reportes[k] ? reportes[k].rows : null);
     const sal = R('salarios');
-    // salario mínimo: el valor más común del apoyo de pasantía (1 SMMLV) o el configurado
-    let smmlv = opts.smmlv || null;
-    if (!smmlv && sal) {
-      const c = cuenta(sal.filter((r) => /PASANT/.test(norm(r.TIPO_SALARIO))), (r) => num(r.ANO_2026));
-      const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
-      if (top && +top[0] > 500000) smmlv = +top[0];
-    }
     const out = {
       version: 1,
       corte: iso(corte),
       generado: new Date().toISOString(),
-      smmlv,
       reportes: Object.keys(reportes),
       empresas: {},
     };
-    // índices por identificación (solo en memoria; no salen en el resumen)
-    const salId = new Map();
-    if (sal) for (const r of sal) {
-      const v = num(r.ANO_2026);
-      if (r.IDENTIFICACION) salId.set(r.IDENTIFICACION, { v, tipo: tipoSalario(r.TIPO_SALARIO) });
-    }
     const cons = R('consolidado');
-    const consId = new Map();
-    if (cons) for (const r of cons) if (r.IDENTIFICACION) consId.set(r.IDENTIFICACION, r);
 
     for (const emp of EMPRESAS) {
       const f = enEmpresa(emp);
       const E = {};
       if (R('planta')) E.planta = planta(R('planta').filter(f));
       if (cons) E.perfil = perfil(cons.filter(f), corte);
-      if (sal) E.compensacion = compensacion(sal.filter(f), consId, corte, smmlv);
       if (R('retirados')) E.retiros = retiros(R('retirados').filter(f), corte, cons ? cons.filter(f) : null, sal ? sal.filter(f) : null);
-      if (R('vacaciones')) E.vacaciones = vacaciones(R('vacaciones').filter(f), salId);
+      if (R('vacaciones')) E.vacaciones = vacaciones(R('vacaciones').filter(f));
       if (sal) E.contratos = contratos(sal.filter(f), corte);
       if (R('familiares')) E.familia = familia(R('familiares').filter(f), cons ? cons.filter(f).length : null);
       if (R('directorio') || R('administracion')) E.ubicacion = ubicacion(R('directorio') ? R('directorio').filter(f) : [], R('administracion') ? R('administracion').filter(f) : []);
@@ -446,90 +423,7 @@
       porUnidadGenero,
       lideres: { n: lideres.length, mujeres: lideres.filter((p) => p.g === 'Mujeres').length },
       padres: cuenta(rows, (r) => (norm(r.MA_PA) === 'MA' ? 'Madres' : norm(r.MA_PA) === 'PA' ? 'Padres' : null)),
-      hasta2smmlv: rows.filter((r) => norm(r.DEVENGA_HASTA_2_SMMLV) === 'SI').length,
       ingresosPorAnio: ingresos,
-    };
-  }
-
-  function compensacion(rows, consId, corte, smmlv) {
-    const anio = corte.getUTCFullYear();
-    const col = (y) => 'ANO_' + y;
-    const S = rows.map((r) => {
-      const c = consId.get(r.IDENTIFICACION);
-      const ing = fecha(r.FECHA_INGRESO);
-      return {
-        v: num(r[col(anio)]),
-        prev: num(r[col(anio - 1)]),
-        tipo: tipoSalario(r.TIPO_SALARIO),
-        unidad: unidad(r.UNIDAD),
-        sede: sede(r.SEDE),
-        cargo: titulo(r.CARGO),
-        g: c ? genero(c.GENERO) : null,
-        nivel: c ? nivelAcad(c.NIVEL_ACADEMICO) : null,
-        lider: esLider(r.CARGO),
-        antig: ing ? anios(ing, corte) : null,
-        rod: num(r.VALOR_RODAMIENTO_POR_USO) || 0,
-        hist: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [anio - 11 + i, num(r[col(anio - 11 + i)])])),
-      };
-    });
-    // Salarios (sin pasantes ni aprendices, que reciben apoyo o cuota)
-    const T = S.filter((s) => s.v && (s.tipo === 'Salario básico' || s.tipo === 'Salario integral'));
-    const pas = S.filter((s) => s.v && s.tipo === 'Apoyo de pasantía');
-    const vals = T.map((s) => s.v);
-    const grupo = (f) => {
-      const o = {};
-      for (const s of T) {
-        const k = f(s);
-        if (k == null) continue;
-        (o[k] = o[k] || []).push(s.v);
-      }
-      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, stats(v)]));
-    };
-    const brecha = (lista) => {
-      const m = lista.filter((s) => s.g === 'Mujeres').map((s) => s.v), h = lista.filter((s) => s.g === 'Hombres').map((s) => s.v);
-      const sm = stats(m), sh = stats(h);
-      if (sm.oculto || sh.oculto || !sm.n || !sh.n) return { mujeres: { n: m.length }, hombres: { n: h.length }, oculto: true };
-      return { mujeres: sm, hombres: sh, brechaMed: +(1 - sm.med / sh.med).toFixed(4), brechaProm: +(1 - sm.prom / sh.prom).toFixed(4) };
-    };
-    const porGrupoBrecha = (f) => {
-      const keys = Array.from(new Set(T.map(f).filter(Boolean)));
-      return Object.fromEntries(keys.map((k) => [k, brecha(T.filter((s) => f(s) === k))]));
-    };
-    // evolución histórica (personas activas hoy) e incrementos año a año
-    const evolucion = {};
-    for (let y = anio - 10; y <= anio; y++) {
-      const v = T.map((s) => s.hist[y]).filter((x) => x);
-      const inc = T.filter((s) => s.hist[y] && s.hist[y - 1]).map((s) => s.hist[y] / s.hist[y - 1] - 1).filter((x) => x > -0.5 && x < 3).sort((a, b) => a - b);
-      evolucion[y] = { n: v.length, prom: v.length >= MIN_GRUPO ? Math.round(sum(v) / v.length) : null, incMed: inc.length >= MIN_GRUPO ? +cuantil(inc, 0.5).toFixed(4) : null, incN: inc.length };
-    }
-    const INC = [['Sin aumento', -1, 0.0001], ['Hasta 5 %', 0.0001, 0.05], ['5 a 8 %', 0.05, 0.08], ['8 a 10 %', 0.08, 0.1], ['10 a 15 %', 0.1, 0.15], ['15 a 25 %', 0.15, 0.25], ['Más de 25 %', 0.25, 99]];
-    const incAct = T.filter((s) => s.v && s.prev).map((s) => s.v / s.prev - 1);
-    const bandas = {};
-    if (smmlv) for (const [l, a, b] of BANDAS) bandas[l] = T.filter((s) => s.v / smmlv > a && s.v / smmlv <= b).length;
-    // rango salarial por cargo (cargos con 4 o más personas)
-    const porCargo = {};
-    for (const s of T) (porCargo[s.cargo] = porCargo[s.cargo] || []).push(s.v);
-    const cargos = Object.entries(porCargo).filter(([, v]) => v.length >= 4).map(([k, v]) => ({ cargo: k, ...stats(v) })).sort((a, b) => b.n - a.n).slice(0, 15);
-    return {
-      anio,
-      n: T.length,
-      general: stats(vals),
-      porTipo: grupo((s) => s.tipo),
-      porUnidad: grupo((s) => s.unidad),
-      porSede: grupo((s) => s.sede),
-      porNivel: grupo((s) => s.nivel),
-      porAntig: grupo((s) => rangoAntig(s.antig)),
-      lideres: grupo((s) => (s.lider ? 'Cargos de liderazgo' : 'Otros cargos')),
-      brecha: brecha(T),
-      brechaPorNivel: porGrupoBrecha((s) => s.nivel),
-      brechaPorUnidad: porGrupoBrecha((s) => s.unidad),
-      brechaLiderazgo: porGrupoBrecha((s) => (s.lider ? 'Cargos de liderazgo' : 'Otros cargos')),
-      evolucion,
-      incremento: { n: incAct.length, med: incAct.length >= MIN_GRUPO ? +cuantil(incAct.slice().sort((a, b) => a - b), 0.5).toFixed(4) : null, rangos: Object.fromEntries(INC.map(([l, a, b]) => [l, incAct.filter((x) => x >= a && x < b).length])) },
-      bandas,
-      cargos,
-      pasantes: { n: pas.length, total: Math.round(sum(pas.map((s) => s.v))) },
-      rodamiento: { n: S.filter((s) => s.rod > 0).length, total: Math.round(sum(S.map((s) => s.rod))) },
     };
   }
 
@@ -583,29 +477,20 @@
     };
   }
 
-  function vacaciones(rows, salId) {
+  function vacaciones(rows) {
     const V = rows.map((r) => {
-      const s = salId.get(r.IDENTIFICACION);
       const dias = num(r.DIAS_CONS) || 0;
-      return { dias, alerta: titulo(String(r.ALERTA || '').replace(/_/g, ' ')) || 'Sin alerta', unidad: unidad(r.UNIDAD), sede: sede(r.SEDE), valor: s && s.v && s.tipo !== 'Apoyo de pasantía' ? (s.v / 30) * Math.max(0, dias) : null };
+      return { dias, alerta: titulo(String(r.ALERTA || '').replace(/_/g, ' ')) || 'Sin alerta', unidad: unidad(r.UNIDAD), sede: sede(r.SEDE) };
     });
     const R = [['Saldo negativo', -1e9, 0], ['0 a 15 días', 0, 15.0001], ['15 a 30 días', 15.0001, 30.0001], ['30 a 45 días', 30.0001, 45.0001], ['45 a 60 días', 45.0001, 60.0001], ['Más de 60 días', 60.0001, 1e9]];
     const porUnidad = {};
     for (const v of V) {
-      const u = (porUnidad[v.unidad] = porUnidad[v.unidad] || { n: 0, dias: 0, mas30: 0, valor: 0, conValor: 0 });
+      const u = (porUnidad[v.unidad] = porUnidad[v.unidad] || { n: 0, dias: 0, mas30: 0 });
       u.n++;
       u.dias += Math.max(0, v.dias);
       if (v.dias > 30) u.mas30++;
-      if (v.valor != null) {
-        u.valor += v.valor;
-        u.conValor++;
-      }
     }
-    for (const u of Object.values(porUnidad)) {
-      u.dias = Math.round(u.dias);
-      u.valor = u.conValor >= MIN_GRUPO ? Math.round(u.valor) : null;
-    }
-    const conValor = V.filter((v) => v.valor != null);
+    for (const u of Object.values(porUnidad)) u.dias = Math.round(u.dias);
     return {
       n: V.length,
       dias: Math.round(sum(V.map((v) => Math.max(0, v.dias)))),
@@ -615,8 +500,6 @@
       rangos: Object.fromEntries(R.map(([l, a, b]) => [l, V.filter((v) => v.dias >= a && v.dias < b).length])),
       alertas: cuenta(V, (v) => v.alerta),
       porUnidad,
-      pasivo: conValor.length >= MIN_GRUPO ? Math.round(sum(conValor.map((v) => v.valor))) : null,
-      pasivoN: conValor.length,
     };
   }
 
@@ -681,11 +564,22 @@
     };
   }
 
+  const sinValores = (v) => {
+    const { pasivo, pasivoN, ...resto } = v;
+    resto.porUnidad = Object.fromEntries(Object.entries(resto.porUnidad || {}).map(([k, u]) => [k, { n: u.n, dias: u.dias, mas30: u.mas30 }]));
+    return resto;
+  };
+
   // Combina un resumen parcial nuevo con uno anterior (reemplaza las secciones que trae)
   function combinar(anterior, nuevo) {
     if (!anterior) return nuevo;
-    const out = { ...anterior, corte: nuevo.corte, generado: nuevo.generado, smmlv: nuevo.smmlv || anterior.smmlv, reportes: Array.from(new Set([...(anterior.reportes || []), ...nuevo.reportes])), empresas: {} };
-    for (const e of EMPRESAS) out.empresas[e] = { ...(anterior.empresas[e] || {}), ...(nuevo.empresas[e] || {}) };
+    const out = { ...anterior, corte: nuevo.corte, generado: nuevo.generado, reportes: Array.from(new Set([...(anterior.reportes || []), ...nuevo.reportes])), empresas: {} };
+    delete out.smmlv; // versiones anteriores traían cifras salariales: no se conservan
+    for (const e of EMPRESAS) {
+      out.empresas[e] = { ...(anterior.empresas[e] || {}), ...(nuevo.empresas[e] || {}) };
+      delete out.empresas[e].compensacion;
+      if (out.empresas[e].vacaciones) out.empresas[e].vacaciones = sinValores(out.empresas[e].vacaciones);
+    }
     return out;
   }
 
@@ -714,5 +608,5 @@
     return { resumen: resumir(reportes, { ...opts, corte }), reconocidos, ignorados };
   }
 
-  global.Kactus = { leer, tipo, esReporte, procesar, resumir, combinar, NOMBRES, EMPRESAS, MIN_GRUPO };
+  global.Kactus = { leer, tipo, esReporte, procesar, resumir, combinar, NOMBRES, EMPRESAS };
 })(typeof window !== 'undefined' ? window : globalThis);
