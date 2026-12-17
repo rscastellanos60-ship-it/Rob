@@ -187,7 +187,7 @@
     charts: new Map(), // id -> { chart, build }
     rendered: new Set(),
     // paneles interactivos: datos ya resumidos de cada archivo (sst, bases, induccion, desempeno)
-    panels: { sst: null, bases: null, induccion: null, desempeno: null },
+    panels: { sst: null, bases: null, induccion: null, desempeno: null, kactus: null },
     panelRaw: {},
   };
 
@@ -1230,6 +1230,7 @@
     const out = [];
     if (P.sst) out.push({ id: 'panel-sst', kind: 'panel', panel: 'sst', title: Paneles.titles.sst, icon: 'shield', group: 'paneles' });
     if (P.bases) out.push({ id: 'panel-gestion-humana', kind: 'panel', panel: 'gh', title: Paneles.titles.gh, icon: 'people', group: 'paneles' });
+    if (P.kactus && Paneles.titles.talento) out.push({ id: 'panel-talento', kind: 'panel', panel: 'talento', title: Paneles.titles.talento, icon: 'briefcase', group: 'paneles' });
     if (P.induccion || P.desempeno) out.push({ id: 'panel-desarrollo', kind: 'panel', panel: 'dev', title: Paneles.titles.dev, icon: 'grad', group: 'paneles' });
     return out;
   }
@@ -2142,6 +2143,37 @@
     showSection(currentId());
   }
 
+  // Varios archivos a la vez: los reportes de Kactus se procesan juntos
+  async function handleFiles(list) {
+    const files = Array.from(list || []);
+    if (!files.length || state.locked) return;
+    const reportes = [], otros = [];
+    for (const f of files) {
+      const buffer = await f.arrayBuffer();
+      if (window.Kactus && Kactus.esReporte(buffer)) reportes.push({ name: f.name, buffer });
+      else otros.push(f);
+    }
+    if (reportes.length) {
+      try {
+        const r = Kactus.procesar(reportes, { smmlv: (state.config.metas || {}).smmlv || null });
+        if (!r.resumen) {
+          toast('No se reconoció ningún reporte de Kactus');
+        } else {
+          const resumen = r.reconocidos.length < 8 ? Kactus.combinar(state.panels.kactus, r.resumen) : r.resumen;
+          state.panels.kactus = resumen;
+          await store.put({ name: 'Reportes de Kactus', resumen, loadedAt: Date.now() }, 'panel:kactus');
+          refreshSections();
+          goTo('panel-talento');
+          toast(`Panel de Talento actualizado con ${r.reconocidos.length} reporte${r.reconocidos.length === 1 ? '' : 's'}${r.ignorados.length ? ' (no se reconoció: ' + r.ignorados.join(', ') + ')' : ''}`);
+        }
+      } catch (e) {
+        console.error(e);
+        showError('No se pudieron leer los reportes: ' + e.message);
+      }
+    }
+    for (const f of otros) await handleFile(f);
+  }
+
   async function handleFile(file) {
     if (!file || state.locked) return;
     if (!/\.(xlsx|xlsm|xlsb|xls|xltx|xltm)$/i.test(file.name)) {
@@ -2255,8 +2287,7 @@
   function bindUi() {
     const input = $('#file-input');
     input.addEventListener('change', () => {
-      handleFile(input.files[0]);
-      input.value = '';
+      handleFiles(input.files).finally(() => (input.value = ''));
     });
     document.querySelectorAll('[data-action="upload"]').forEach((b) => b.addEventListener('click', () => input.click()));
     $('#btn-print').addEventListener('click', () => {
@@ -2328,8 +2359,7 @@
       e.preventDefault();
       depth = 0;
       overlay.hidden = true;
-      const f = e.dataTransfer && e.dataTransfer.files[0];
-      if (f) handleFile(f);
+      if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
     });
     const dz = $('#dropzone');
     dz.addEventListener('click', () => input.click());
@@ -2373,6 +2403,16 @@
     await Promise.all(kinds.map(async (kind) => {
       try {
         const local = await store.get('panel:' + kind);
+        if (kind === 'kactus') {
+          // resumen agregado (JSON), no un Excel
+          if (local && local.resumen) state.panels.kactus = local.resumen;
+          else if (state.panelRaw.kactus) {
+            let b = state.panelRaw.kactus;
+            if (Cifrado.isEncrypted(b)) b = pass ? (await Cifrado.decrypt(b, pass)).buffer : null;
+            if (b) state.panels.kactus = JSON.parse(new TextDecoder().decode(b));
+          }
+          return;
+        }
         let buf = local && local.buffer;
         if (!buf && state.panelRaw[kind]) {
           buf = state.panelRaw[kind];
