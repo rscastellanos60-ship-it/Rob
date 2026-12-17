@@ -241,6 +241,9 @@ a { color: var(--brand-600); }
 .nav details summary::-webkit-details-marker { display: none; }
 .sidebar__foot { margin: 18px 8px 0; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--border-strong); font-size: 12.5px; color: var(--text-2); }
 .sidebar__foot b { color: var(--text); }
+.sidebar__admin { display: block; margin-top: 8px; color: var(--brand-700); font-weight: 600; }
+/* Sin modo administrador: solo resumen, paneles y Dashboard (sin fuentes, archivo ni colores del Excel) */
+html:not(.is-admin) .sidebar__foot, html:not(.is-admin) #file-chip, html:not(.is-admin) #btn-palette, html:not(.is-admin) .pi-foot { display: none !important; }
 
 main { min-width: 0; padding: 26px 28px 60px; }
 .section { display: none; animation: fadeIn 0.25s ease; }

@@ -44,10 +44,17 @@ vencer), por eso todo queda detrás de la clave. De los reportes de Kactus **no 
 cuentas bancarias, nombres de familiares ni salarios individuales (tampoco mínimos ni máximos), y los grupos
 de menos de 3 personas no muestran cifras salariales. Las metas que no vienen en los archivos se definen en `data/config.json`, por
 ejemplo `"metas": { "rotacion": 0.05, "ans": 0.9 }`.
-Para revisar otra versión de uno de estos archivos basta con subirlo en **Archivo y actualización → Actualizar archivos**: la página reconoce
+Para revisar otra versión de uno de estos archivos basta con subirlo, en modo administrador, en **Archivo y actualización → Actualizar archivos**: la página reconoce
 de qué panel es.
 
 ## Acceso con clave y privacidad
+
+**Vista para Gestión Humana y modo administrador.** Por defecto la página solo muestra el resumen, los
+paneles interactivos y las secciones del Dashboard: no aparecen las hojas sueltas, las bases de datos, las hojas
+ocultas, las macros, el nombre del archivo, las fuentes de cada panel ni la opción de cargar archivos.
+Para verlo todo, abre la página con `?admin` al final de la dirección (por ejemplo `…/Rob/?admin`); el modo
+queda recordado en ese navegador y se apaga con «Salir del modo administrador» en el menú lateral o con `?admin=0`.
+Esto solo ordena la vista: no es una segunda clave.
 
 El Excel publicado está en `data/tablero.enc`, **cifrado** (AES-GCM de 256 bits, llave derivada de la clave
 con PBKDF2-SHA256). Al abrir la página se pide la clave; el archivo se descifra solo en el navegador y la clave
@@ -69,7 +76,7 @@ Para los **reportes diarios de Kactus**, en `cifrar.html` elige «Reportes diari
 8 archivos `Reporte…xls` a la vez y sube el `kactus.enc` que se descarga. La fecha de corte se toma del nombre
 de los archivos (`…__20261216…`).
 
-Para revisar otro archivo solo en tu navegador, entra con la clave y ve a **Archivo y actualización → Actualizar archivos** (también acepta los reportes de Kactus; puedes elegir o arrastrar varios a la vez).
+Para revisar otro archivo solo en tu navegador, entra con la clave en modo administrador (`?admin`) y ve a **Archivo y actualización → Actualizar archivos** (también acepta los reportes de Kactus; puedes elegir o arrastrar varios a la vez).
 Al entrar con la clave el tablero abre directamente con los archivos publicados; no hace falta cargar nada.
 
 ## Ver la página
