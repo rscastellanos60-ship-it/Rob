@@ -69,6 +69,7 @@
 
   // Ícono según el tema del texto (secciones, indicadores, gráficos)
   const TOPICS = [
+    [/administraci[oó]n de personal/i, 'briefcase'],
     [/g[eé]nero|sexo|mujer|femenin/i, 'woman'],
     [/estructura|cargos|ocupaci[oó]n|hc\b|planta/i, 'org'],
     [/mapa social|generaci[oó]n|social/i, 'people'],
@@ -1064,6 +1065,48 @@
   const sheetItems = (n) => (n && state.parts && state.parts.sheets[n] ? state.parts.sheets[n].items : []);
 
   // Divide la hoja Dashboard en partes usando sus rótulos (formas con títulos cortos)
+  // Orden y agrupación de las secciones del Dashboard (acordado en la reunión; se puede cambiar en data/config.json → "dashboard")
+  const DASH_DEFAULT = {
+    orden: ['Mapa Social', 'Estructura', 'Rotación General', 'Rotación DSC', 'Control de Retiros Sin Justa Causa', 'Selección', 'Administración de personal', 'Desarrollo', 'Seguridad y Salud en el Trabajo'],
+    agrupar: {
+      'Mapa Social': ['Equidad de Género'],
+      'Rotación General': ['Retiros Generales'],
+      'Administración de personal': ['Prepensionados', 'Vacaciones', 'Ausentismo', 'Teletrabajo'],
+    },
+  };
+  function agruparPartes(parts) {
+    const cfg = (state.config && state.config.dashboard) || DASH_DEFAULT;
+    const key = (t) => slug(Correcciones.fix(String(t || '')));
+    const find = (t) => parts.find((p) => key(p.title) === key(t));
+    const used = new Set();
+    let out = parts.slice();
+    for (const [target, sources] of Object.entries(cfg.agrupar || {})) {
+      const srcs = sources.map(find).filter((p) => p && !used.has(p));
+      if (!srcs.length) continue;
+      const base = find(target);
+      const members = (base ? [base] : []).concat(srcs);
+      members.forEach((p) => used.add(p));
+      const merged = {
+        title: base ? base.title : target,
+        heading: base ? base.heading : srcs[0].heading,
+        subparts: members,
+        items: members.flatMap((p) => p.items),
+        tables: members.flatMap((p) => p.tables),
+        kpis: members.flatMap((p) => p.kpis),
+        notes: [],
+      };
+      const at = out.indexOf(base || srcs[0]);
+      out = out.filter((p) => !members.includes(p));
+      out.splice(Math.min(at, out.length), 0, merged);
+    }
+    const orden = (cfg.orden || []).map(key);
+    const pos = (p) => {
+      const i = orden.indexOf(key(p.title));
+      return i < 0 ? orden.length : i;
+    };
+    return out.map((p, i) => ({ p, i })).sort((x, y) => pos(x.p) - pos(y.p) || x.i - y.i).map((x) => x.p);
+  }
+
   function dashboardModel(sheet) {
     const items = sheetItems(sheet).filter((i) => !(i.type === 'shape' && FALLBACK_RE.test(i.text || '')));
     const a = state.sheets[sheet] || { tables: [], kpis: [] };
@@ -1109,6 +1152,11 @@
     const all = parts.filter((p) => p.items.length || p.tables.length || p.kpis.length);
     if (general.items.length || general.tables.length || (!useParts && general.kpis.length)) all.unshift(general);
     const header = A.sheetHeader(a);
+    if (useParts) {
+      const grouped = agruparPartes(all);
+      all.length = 0;
+      all.push(...grouped);
+    }
     return { sheet, parts: all, headline, logo, header, buttons: items.filter((i) => (i.type === 'control' && i.control === 'Button') || ((i.type === 'shape' || i.type === 'image') && i.macro)), split: useParts };
   }
 
@@ -1571,9 +1619,16 @@
 
   // Contenido de una parte del Dashboard: indicadores, gráficos en su disposición y tablas
   function renderPart(node, p, sheet, opts) {
+    if (p.subparts) {
+      p.subparts.forEach((sp, i) => {
+        if (i > 0 || opts.skipKpis || sp.title !== p.title) node.append(el('h2', { class: 'block-title' }, Correcciones.fix(sp.title)));
+        renderPart(node, sp, sheet, { ...opts, skipKpis: false, noTitle: true });
+      });
+      return;
+    }
     if (p.kpis.length && !opts.skipKpis) node.append(el('div', { class: 'kpi-grid', style: { marginBottom: '16px' } }, ...p.kpis.map(kpiCard)));
     if (p.items.length) {
-      if (opts.skipKpis && p.title !== 'General') node.append(el('h2', { class: 'block-title' }, p.title));
+      if (opts.skipKpis && !opts.noTitle && p.title !== 'General') node.append(el('h2', { class: 'block-title' }, p.title));
       const grid = el('div', { class: 'dash-grid' });
       const models = new Map(p.items.filter((it) => it.type === 'chart').map((it) => [it, chartModelFor(it, sheet, p.title)]));
       for (let { it, span, height } of isPieSection(p.title) ? packCards(p.items, models) : layoutItems(p.items)) {
@@ -1740,7 +1795,7 @@
       const p = sec.part;
       node.append(sectionHead(sec, 'Dashboard' + (d.header.period ? ' · ' + d.header.period : ''), d.header.title ? `${d.header.title} — hoja «${sec.sheet}»` : `Hoja «${sec.sheet}»`, null, sec.icon));
       // Enlace al panel interactivo del mismo tema
-      const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant/i.test(sec.title) ? 'gh' : null;
+      const tema = /seguridad|salud|sst/i.test(sec.title) ? 'sst' : /desarrollo|induc|desempe/i.test(sec.title) ? 'dev' : /rotaci|retiro|selecci|estructura|vacant|mapa social|administraci|equidad|prepension|vacacion|ausent|teletrab/i.test(sec.title) ? 'gh' : null;
       const pan = tema && state.sections.find((x) => x.kind === 'panel' && x.panel === tema);
       if (pan) node.append(el('div', { class: 'quick-links' }, el('a', { class: 'chip', href: '#/' + pan.id }, icon(pan.icon, 14), 'Ver ' + pan.title.toLowerCase().replace(/^panel/, 'el panel'))));
       renderPart(node, p, sec.sheet, {});
@@ -1937,7 +1992,7 @@
       node.append(el('div', { class: 'card', style: { padding: '18px 20px' } },
         el('ol', { class: 'steps' },
           el('li', {}, 'Actualiza el Excel como siempre (ejecuta las macros y guarda el archivo en Excel para que los gráficos queden con los valores al día).'),
-          el('li', {}, el('b', {}, 'Rápido, solo en tu equipo: '), 'pulsa «Subir Excel» (o arrastra el archivo sobre la página). Se guarda en este navegador para la próxima visita.'),
+          el('li', {}, el('b', {}, 'Rápido, solo en tu equipo: '), 'pulsa «Subir nuevo Excel» aquí abajo (o arrastra el archivo sobre la página). Se guarda en este navegador para la próxima visita.'),
           el('li', {}, el('b', {}, 'Para todos los que abren la página: '), 'reemplaza el archivo en la carpeta ', el('code', { class: 'inline' }, 'data/'), ' del repositorio con el mismo nombre que indica ', el('code', { class: 'inline' }, 'data/config.json'), '.')),
         el('div', { style: { display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' } },
           el('button', { class: 'btn btn--primary', onclick: () => $('#file-input').click() }, icon('upload', 16), 'Subir nuevo Excel'),
@@ -2043,6 +2098,13 @@
       state.sheets[n] = ws ? A.analyzeSheet(ws, n) : { name: n, tables: [], kpis: [], texts: [] };
     }
     state.macros = VBA.readMacros(wb, buffer);
+    // datos del tablero principal que usan los paneles (vacaciones, ausentismo, encuesta de retiro, clima)
+    try {
+      state.panels.main = PanelesDatos.parseMain(wb);
+    } catch (e) {
+      console.warn('No se pudieron leer las bases del tablero para los paneles', e);
+      state.panels.main = null;
+    }
     state.file = { ...meta, loadedAt: meta.loadedAt || Date.now() };
     for (const [, e] of state.charts) e.chart && e.chart.destroy();
     state.charts.clear();
@@ -2287,20 +2349,27 @@
     }
     bindUi();
     Paneles.setRegister(registerChart);
-    const [repo, local] = await Promise.all([fetchRepoFile(), store.get()]);
-    if (repo && repo.encrypted) {
-      // con clave: nada se muestra (ni el archivo publicado ni uno guardado) hasta escribirla
-      showLock(repo, local);
-      return;
-    }
+    // La pantalla de clave aparece de inmediato; los archivos se descargan mientras tanto
+    const pending = Promise.all([fetchRepoFile(), store.get()]);
+    showLock(pending);
+    const [repo, local] = await pending;
+    if (repo && repo.encrypted) return;
+    // sin archivo cifrado: no hay clave que pedir
+    hideLock();
     state.repoFile = repo;
     await loadPanels(null);
     await openFiles(repo, local);
   }
 
+  function hideLock() {
+    state.locked = false;
+    document.body.classList.remove('is-locked');
+    $('#lock').hidden = true;
+  }
+
   // Descifra (si hace falta) y resume los archivos de los paneles; uno subido en este navegador tiene prioridad
   async function loadPanels(pass) {
-    const kinds = Object.keys(state.panels);
+    const kinds = Object.keys(state.panels).filter((k) => k !== 'main');
     await Promise.all(kinds.map(async (kind) => {
       try {
         const local = await store.get('panel:' + kind);
@@ -2320,30 +2389,37 @@
 
   async function openFiles(repo, local) {
     try {
-      if (local && local.buffer) await loadBuffer(local.buffer, local);
-      else if (repo) await loadBuffer(repo.buffer, repo.meta);
+      if (local && local.buffer) {
+        try {
+          await loadBuffer(local.buffer, local);
+          return;
+        } catch (e) {
+          // un archivo guardado en este navegador que ya no abre: se descarta y se usa el publicado
+          console.warn(e);
+          await store.clear();
+        }
+      }
+      if (repo) await loadBuffer(repo.buffer, repo.meta);
       else {
         $('#empty').hidden = false;
         $('#app').hidden = true;
       }
     } catch (e) {
       console.error(e);
-      await store.clear();
-      $('#empty').hidden = false;
-      $('#app').hidden = true;
-      toast('No se pudo abrir el último archivo: ' + e.message);
+      $('#app').hidden = false;
+      showError('No se pudo abrir el tablero: ' + e.message + '. Recarga la página para intentarlo de nuevo.');
     }
   }
 
   /* ---------- acceso con clave ---------- */
   const PASS_KEY = 'tablero:acceso';
-  function showLock(repo, local) {
+  function showLock(pending) {
     state.locked = true;
     document.body.classList.add('is-locked');
     $('#lock').hidden = false;
     $('#empty').hidden = true;
     $('#app').hidden = true;
-    $('#lock-title').textContent = state.config.titulo || 'Tablero protegido';
+    pending.then(() => ($('#lock-title').textContent = state.config.titulo || 'Tablero protegido'));
     const form = $('#lock-form'), input = $('#lock-pass'), err = $('#lock-error'), btn = $('#lock-btn');
     $('#lock-eye').onclick = () => {
       input.type = input.type === 'password' ? 'text' : 'password';
@@ -2354,19 +2430,21 @@
       btn.disabled = true;
       btn.textContent = 'Abriendo…';
       try {
+        const [repo, local] = await pending; // espera la descarga si aún no termina
+        if (!repo || !repo.encrypted) return;
         const { name, buffer } = await Cifrado.decrypt(repo.encrypted, pass);
         try {
           sessionStorage.setItem(PASS_KEY, pass);
         } catch (e) {
           /* sin almacenamiento de sesión */
         }
-        state.locked = false;
-        document.body.classList.remove('is-locked');
-        $('#lock').hidden = true;
-        $('#btn-lock').hidden = false;
+        btn.textContent = 'Abriendo el tablero…';
         state.repoFile = { buffer, meta: { ...repo.meta, name, size: buffer.byteLength } };
         await loadPanels(pass);
+        state.locked = false;
         await openFiles(state.repoFile, local);
+        hideLock();
+        $('#btn-lock').hidden = false;
       } catch (e) {
         btn.disabled = false;
         btn.textContent = 'Entrar';

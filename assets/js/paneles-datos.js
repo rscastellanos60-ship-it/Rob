@@ -237,25 +237,134 @@
     if (n.includes('temporal')) return 'TEMPORAL';
     return String(s).trim().toUpperCase();
   }
-  const titleCase = (s) => norm(s).replace(/\b\p{L}/gu, (m) => m.toUpperCase());
+  // Mayúscula inicial conservando tildes; conectores en minúscula ("Dirección de Servicios")
+  const MENORES = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e', 'o', 'en', 'a', 'al', 'por', 'para', 'con']);
+  const titleCase = (s) =>
+    String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+      .split(' ')
+      .map((w, i) => (i > 0 && MENORES.has(w) ? w : w.replace(/^(\p{L})/u, (m) => m.toUpperCase())))
+      .join(' ');
+
+  // Normalizadores de categorías escritas de varias formas
+  const canon = {
+    nivelAcad(s) {
+      const n = norm(s);
+      if (!n) return 'Sin dato';
+      if (/doctor/.test(n)) return 'Doctorado';
+      if (/magist|maestr/.test(n)) return 'Maestría';
+      if (/especiali/.test(n)) return 'Especialización';
+      if (/profesional/.test(n)) return 'Profesional';
+      if (/tecnolog/.test(n)) return 'Tecnólogo';
+      if (/tecnic/.test(n)) return 'Técnico';
+      if (/bachiller/.test(n)) return 'Bachiller';
+      return titleCase(s);
+    },
+    salario(s) {
+      const n = norm(s);
+      if (/integral/.test(n)) return 'Salario integral';
+      if (/basico/.test(n)) return 'Salario básico';
+      if (/pasant|apoyo/.test(n)) return 'Apoyo de pasantía';
+      return n ? titleCase(s) : 'Sin dato';
+    },
+    genero(s) {
+      const n = norm(s);
+      if (n === 'f' || n.startsWith('fem') || n.startsWith('muj')) return 'Femenino';
+      if (n === 'm' || n.startsWith('masc') || n.startsWith('hom')) return 'Masculino';
+      return 'Sin dato';
+    },
+    generacion(s) {
+      const n = norm(String(s).replace(/\u00a0/g, ' '));
+      if (/millen/.test(n)) return 'Millennials';
+      if (/generacion x/.test(n)) return 'Generación X';
+      if (/generacion z/.test(n)) return 'Generación Z';
+      if (/baby/.test(n)) return 'Baby boomers';
+      if (/alfa/.test(n)) return 'Generación Alfa';
+      return n ? titleCase(s) : 'Sin dato';
+    },
+    equidad(s) {
+      const n = norm(s);
+      if (/gerencial/.test(n)) return 'Gerencial';
+      if (/directiv/.test(n)) return 'Directivo';
+      if (/profesional/.test(n)) return 'Profesional';
+      if (/asistencial/.test(n)) return 'Asistencial';
+      if (/estudiante/.test(n)) return 'Estudiante';
+      return 'Sin clasificar';
+    },
+    contrato(s) {
+      const n = norm(s);
+      if (/obra/.test(n)) return 'Obra o labor';
+      if (/indefinido/.test(n)) return 'Indefinido';
+      if (/fijo/.test(n)) return 'Término fijo';
+      if (/aprendiz/.test(n)) return 'Aprendizaje';
+      if (/pasant|estudiante/.test(n)) return 'Pasantía';
+      if (/temporal/.test(n)) return 'Temporal';
+      if (/vacante/.test(n)) return 'Vacante';
+      return n ? titleCase(s) : 'Sin dato';
+    },
+  };
 
   function parseBases(wb) {
-    const out = { kind: 'bases', months: [], empresas: [], hc: [], retiros: [], ans: [] };
+    const out = { kind: 'bases', months: [], empresas: [], areas: [], hc: [], retiros: [], ans: [], personas: [] };
     // Planta (BD HC): una fila por cargo y mes
     const hcName = findSheet(wb, /^bd hc$/, { hidden: true });
     if (hcName) {
       const ws = wb.Sheets[hcName];
       const hr = headerRow(ws, [/^mes$/, /^estado$/]);
       if (hr) {
-        const cMes = colOf(hr, /^mes$/), cEst = colOf(hr, /^estado$/), cEmp = colOf(hr, /^estructura empresa/), cSede = colOf(hr, /^sede/);
+        const c = (re) => colOf(hr, re);
+        const cMes = c(/^mes$/), cEst = c(/^estado$/), cEmp = c(/^estructura empresa/), cSede = c(/^sede/), cDir = c(/^direccion$/), cArea = c(/^area$/);
+        const cCargo = c(/^cargo$/), cNom = c(/^nombre$/), cCon = c(/^tipo de contrato$/), cRec = c(/^tipo de recurso$/), cNiv = c(/^nivel$/);
+        const v = (r, col) => (col >= 0 ? txt(cellAt(ws, r, col)) : '');
         for (let r = hr.r + 1; r <= hr.r2; r++) {
           const m = monthKey(dateOf(cellAt(ws, r, cMes)));
           if (!m) continue;
+          const nombre = v(r, cNom);
           out.hc.push({
             m,
-            empresa: empresaKey(txt(cellAt(ws, r, cEmp))),
-            estado: norm(txt(cellAt(ws, r, cEst))),
-            sede: cSede >= 0 ? titleCase(txt(cellAt(ws, r, cSede))) : '',
+            empresa: empresaKey(v(r, cEmp)),
+            estado: norm(v(r, cEst)),
+            sede: titleCase(v(r, cSede)),
+            area: direccionKey(v(r, cDir)),
+            seccion: titleCase(v(r, cArea)),
+            cargo: titleCase(v(r, cCargo)),
+            nombre: nombre && !/vacante/i.test(nombre) ? titleCase(nombre) : '',
+            contrato: canon.contrato(v(r, cCon)),
+            recurso: v(r, cRec) ? v(r, cRec).replace(/\s+/g, ' ') : '',
+            nivel: titleCase(v(r, cNiv)),
+          });
+        }
+      }
+    }
+    // Listado de personal (base "de Omar"): una fila por persona y mes
+    const lpName = findSheet(wb, /^listado de personal/, { hidden: true });
+    if (lpName) {
+      const ws = wb.Sheets[lpName];
+      const hr = headerRow(ws, [/^codigo$/, /^genero$/]);
+      if (hr) {
+        const c = (re) => colOf(hr, re);
+        const cMes = c(/^codigo$/), cNom = c(/^apellidos y nombres$/), cCargo = c(/^cargo$/), cUni = c(/^unidad$/), cSede = c(/^sede$/);
+        const cAcad = c(/^nivel academico$/), cSal = c(/^tipo de salario$/), cEdad = c(/^edad$/), cGen = c(/^genero$/), cGener = c(/^generacion$/);
+        const cAnt = c(/^rango de antiguedad$/), cReg = c(/^regimen pensional$/), cPre = c(/^prepensionados$/), cEq = c(/^equidad$/), cTel = c(/^teletrabajo$/);
+        const v = (r, col) => (col >= 0 ? txt(cellAt(ws, r, col)) : '');
+        for (let r = hr.r + 1; r <= hr.r2; r++) {
+          const m = monthKey(dateOf(cellAt(ws, r, cMes)));
+          if (!m) continue; // filas "Inicial" y vacías
+          out.personas.push({
+            m,
+            nombre: titleCase(v(r, cNom)),
+            cargo: titleCase(v(r, cCargo)),
+            area: direccionKey(v(r, cUni)),
+            sede: titleCase(v(r, cSede)),
+            acad: canon.nivelAcad(v(r, cAcad)),
+            salario: canon.salario(v(r, cSal)),
+            edad: num(cellAt(ws, r, cEdad)),
+            genero: canon.genero(v(r, cGen)),
+            generacion: canon.generacion(v(r, cGener)),
+            antiguedad: v(r, cAnt) || 'Sin dato',
+            regimen: v(r, cReg) || 'Sin dato',
+            prepensionado: /prepension/.test(norm(v(r, cPre))),
+            equidad: canon.equidad(v(r, cEq)),
+            teletrabajo: v(r, cTel) || 'Sin dato',
           });
         }
       }
@@ -266,12 +375,21 @@
       const ws = wb.Sheets[retName];
       const hr = headerRow(ws, [/^mes$/]);
       if (hr) {
-        const cMes = colOf(hr, /^mes$/), cEmp = colOf(hr, /^empresa$/), cTip = colOf(hr, /^tipologia$/), cMot = colOf(hr, /^nom_mdej$/);
+        const c = (re) => colOf(hr, re);
+        const cMes = c(/^mes$/), cEmp = c(/^empresa$/), cTip = c(/^tipologia$/), cMot = c(/^nom_mdej$/), cRot = c(/^rotacion$/), cUni = c(/^unidad$/);
         for (let r = hr.r + 1; r <= hr.r2; r++) {
           const m = monthKey(dateOf(cellAt(ws, r, cMes)));
           if (!m) continue;
           const tipo = txt(cellAt(ws, r, cTip >= 0 ? cTip : cMot));
-          out.retiros.push({ m, empresa: empresaKey(txt(cellAt(ws, r, cEmp))), voluntario: /renuncia voluntaria/.test(norm(tipo)), tipo: titleCase(tipo) });
+          const rot = cRot >= 0 ? num(cellAt(ws, r, cRot)) : 1;
+          out.retiros.push({
+            m,
+            empresa: empresaKey(txt(cellAt(ws, r, cEmp))),
+            area: cUni >= 0 ? direccionKey(txt(cellAt(ws, r, cUni))) : 'Sin dirección',
+            voluntario: /renuncia voluntaria/.test(norm(tipo)),
+            rotacion: rot == null ? true : rot >= 1, // 1 = cuenta para la rotación (hoja Parámetros)
+            tipo: titleCase(tipo).replace(/\s*\/\/\s*/g, ' / '),
+          });
         }
       }
     }
@@ -283,6 +401,7 @@
       if (hr) {
         const c = (re) => colOf(hr, re);
         const cCorte = c(/^mes corte$/), cEst = c(/^estatus$/), cInd = c(/^indicador tiempo$/), cReq = c(/^requerimiento/), cHc = c(/^id hc$/), cEmp = c(/^empresa$/);
+        const cFase = c(/^fase del proceso$/), cGest = c(/^gestionado$/), cDir = c(/^direccion$/), cCargo = c(/^cargo$/), cDias = c(/^tiempo dias$/);
         for (let r = hr.r + 1; r <= hr.r2; r++) {
           const m = monthKey(dateOf(cellAt(ws, r, cCorte)));
           if (!m) continue;
@@ -290,16 +409,98 @@
             m,
             key: txt(cellAt(ws, r, cReq)) + '|' + txt(cellAt(ws, r, cHc)),
             empresa: empresaKey(txt(cellAt(ws, r, cEmp))),
+            area: cDir >= 0 ? direccionKey(txt(cellAt(ws, r, cDir))) : 'Sin dirección',
+            cargo: cCargo >= 0 ? titleCase(txt(cellAt(ws, r, cCargo))) : '',
             estatus: norm(txt(cellAt(ws, r, cEst))),
             ans: norm(txt(cellAt(ws, r, cInd))),
+            fase: cFase >= 0 ? txt(cellAt(ws, r, cFase)) || 'Sin fase' : 'Sin fase',
+            gestionado: cGest >= 0 ? titleCase(txt(cellAt(ws, r, cGest))) || 'Sin asignar' : 'Sin asignar',
+            dias: cDias >= 0 ? num(cellAt(ws, r, cDias)) : null,
           });
         }
       }
     }
-    out.months = Array.from(new Set(out.hc.map((x) => x.m))).sort();
+    out.months = Array.from(new Set(out.hc.map((x) => x.m).concat(out.personas.map((x) => x.m)))).sort();
     const counts = {};
     out.hc.forEach((x) => (counts[x.empresa] = (counts[x.empresa] || 0) + 1));
     out.empresas = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    const ac = {};
+    out.hc.forEach((x) => (ac[x.area] = (ac[x.area] || 0) + 1));
+    out.personas.forEach((x) => (ac[x.area] = (ac[x.area] || 0) + 1));
+    out.areas = Object.keys(ac).filter((a) => a !== 'Sin dirección').sort((a, b) => ac[b] - ac[a]);
+    return out;
+  }
+
+  /* =======================================================================
+     Excel principal: vacaciones, ausentismo, encuesta de retiro y clima
+     ======================================================================= */
+  function parseMain(wb) {
+    const out = { kind: 'main', vacaciones: [], ausentismo: [], encuesta: [], engagement: null };
+    const vac = findSheet(wb, /^bd vacaciones$/, { hidden: true });
+    if (vac) {
+      const ws = wb.Sheets[vac];
+      const hr = headerRow(ws, [/^mes$/, /^acumulado dias$/]);
+      if (hr) {
+        const cMes = colOf(hr, /^mes$/), cDias = colOf(hr, /^acumulado dias$/), cCla = colOf(hr, /^clasificacion$/), cNom = colOf(hr, /^nombres$/), cApe = colOf(hr, /^apellidos$/);
+        for (let r = hr.r + 1; r <= hr.r2; r++) {
+          const m = monthKey(dateOf(cellAt(ws, r, cMes)));
+          if (!m) continue;
+          out.vacaciones.push({ m, dias: num(cellAt(ws, r, cDias)) || 0, clasif: (txt(cellAt(ws, r, cCla)) || 'Sin dato').replace('perído', 'período'), nombre: titleCase(`${txt(cellAt(ws, r, cApe))} ${txt(cellAt(ws, r, cNom))}`) });
+        }
+      }
+    }
+    const aus = findSheet(wb, /^bd ausentismo$/, { hidden: true });
+    if (aus) {
+      const ws = wb.Sheets[aus];
+      const hr = headerRow(ws, [/^mes$/, /^total horas$/]);
+      if (hr) {
+        const cMes = colOf(hr, /^mes$/), cH = colOf(hr, /^total horas$/), cD = colOf(hr, /^dias reales$/), cMot = colOf(hr, /^descripcion de motivo$/);
+        for (let r = hr.r + 1; r <= hr.r2; r++) {
+          const m = monthKey(dateOf(cellAt(ws, r, cMes)));
+          if (!m) continue;
+          out.ausentismo.push({ m, horas: num(cellAt(ws, r, cH)) || 0, dias: num(cellAt(ws, r, cD)) || 0, motivo: titleCase(txt(cellAt(ws, r, cMot)) || 'Sin motivo') });
+        }
+      }
+    }
+    const enc = findSheet(wb, /encuesta r voluntaria|encuesta de retiro/, { hidden: true });
+    if (enc) {
+      const ws = wb.Sheets[enc];
+      const hr = headerRow(ws, [/motivo entrevista/]);
+      if (hr) {
+        const cEnc = colOf(hr, /razon principal/), cReal = colOf(hr, /motivo de retiro real/), cEnt = colOf(hr, /motivo entrevista/);
+        for (let r = hr.r + 1; r <= hr.r2; r++) {
+          const e = txt(cellAt(ws, r, cEnc)), re = txt(cellAt(ws, r, cReal)), en = txt(cellAt(ws, r, cEnt));
+          if (!e && !re && !en) continue;
+          out.encuesta.push({ encuesta: re || e, entrevista: en });
+        }
+      }
+    }
+    // Clima: eNPS, engagement y agotamiento por dirección y año
+    const eng = findSheet(wb, /^engagement$/, { hidden: true });
+    if (eng) {
+      const ws = wb.Sheets[eng];
+      const { r2, c2 } = realRange(ws);
+      let r0 = -1;
+      for (let r = 0; r <= Math.min(r2, 6) && r0 < 0; r++)
+        for (let c = 0; c <= c2; c++) if (/enps/.test(norm(txt(cellAt(ws, r, c))))) r0 = r;
+      if (r0 >= 0) {
+        const cols = [];
+        let grupo = '';
+        for (let c = 1; c <= c2; c++) {
+          const g = txt(cellAt(ws, r0, c));
+          if (g) grupo = g;
+          const y = num(cellAt(ws, r0 + 1, c));
+          if (grupo && y) cols.push({ c, grupo: /enps/i.test(grupo) ? 'eNPS' : /engagement/i.test(grupo) ? 'Engagement' : /agotamiento/i.test(grupo) ? 'Agotamiento' : grupo, year: y });
+        }
+        const rows = [];
+        for (let r = r0 + 2; r <= r2; r++) {
+          const name = txt(cellAt(ws, r, 0));
+          if (!name) continue;
+          rows.push({ area: /^fedepalma$/i.test(name) ? 'Fedepalma' : direccionKey(name), values: Object.fromEntries(cols.map((k) => [`${k.grupo}|${k.year}`, num(cellAt(ws, r, k.c))])) });
+        }
+        out.engagement = { years: Array.from(new Set(cols.map((k) => k.year))).sort(), grupos: Array.from(new Set(cols.map((k) => k.grupo))), rows };
+      }
+    }
     return out;
   }
 
@@ -333,6 +534,9 @@
     if (/palmicultor|nucleos/.test(n)) return 'Dirección de Palmicultores y Gestión de Núcleos';
     if (/gestion de fondos|conocimiento/.test(n)) return 'Dirección de Gestión de Fondos y Conocimiento';
     if (/sostenibilidad|mercados/.test(n)) return 'Dirección de Sostenibilidad y Acceso a Mercados';
+    if (/apoyo transversal/.test(n)) return 'Procesos de Apoyo Transversal';
+    if (/^aps/.test(n)) return 'APS Colombia';
+    if (/fondo ?de ?empleados/.test(n)) return 'Fondo de Empleados';
     return titleCase(s);
   }
 
@@ -352,6 +556,7 @@
     const out = { kind: 'desempeno', periodo: titleCase(name.replace(/desempe[nñ]o\s*-?\s*/i, '')) || name, rows: [] };
     if (!hr) return out;
     const cNiv = colOf(hr, /nivel de cumplimiento/), cRes = colOf(hr, /^resultado/), cUni = colOf(hr, /^unidad$/), cInf = colOf(hr, /^informe$/);
+    const cNom = colOf(hr, /^apellidos y nombres$/), cCargo = colOf(hr, /^cargo$/);
     for (let r = hr.r + 1; r <= hr.r2; r++) {
       const unidad = txt(cellAt(ws, r, cUni));
       const nivelRaw = txt(cellAt(ws, r, cNiv));
@@ -365,7 +570,7 @@
       const estado = nivel ? 'Calificada' : /no entrego/.test(informe) ? 'No entregada' : 'Pendiente';
       let motivo = null;
       if (!nivel) motivo = !nn || nn === 'p' ? (estado === 'No entregada' ? 'No entregó la evaluación' : 'Pendiente de calificación') : nivelRaw.length > 70 ? 'Objetivos o ponderación por ajustar' : nivelRaw;
-      out.rows.push({ unidad: direccionKey(unidad), nivel, resultado: nivel ? resultado : null, estado, motivo });
+      out.rows.push({ unidad: direccionKey(unidad), nivel, resultado: nivel ? resultado : null, estado, motivo, nombre: cNom >= 0 ? titleCase(txt(cellAt(ws, r, cNom))) : '', cargo: cCargo >= 0 ? titleCase(txt(cellAt(ws, r, cCargo))) : '' });
     }
     return out;
   }
@@ -378,5 +583,5 @@
     return null;
   }
 
-  global.PanelesDatos = { detect, parse, norm, MESES };
+  global.PanelesDatos = { detect, parse, parseMain, norm, MESES };
 })(window);

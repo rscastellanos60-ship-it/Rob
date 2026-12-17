@@ -681,6 +681,7 @@ body.is-locked .header-actions, body.is-locked .file-chip { display: none !impor
 }
 .pi-btn:hover:not(:disabled) { border-color: var(--brand-500); color: var(--text); }
 .pi-btn[aria-pressed='true'] { background: var(--brand-800); border-color: var(--brand-800); color: #fff; box-shadow: inset 0 -3px 0 var(--gold); }
+.pi-btn[aria-pressed='true']:hover:not(:disabled) { color: #fff; border-color: var(--brand-800); }
 .pi-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 .pi-btn:focus-visible { outline: 2px solid var(--brand-400); outline-offset: 2px; }
 .pi-seg--small .pi-btn { height: 28px; min-width: 0; padding: 0 9px; font-size: 11.5px; }
@@ -732,6 +733,22 @@ body.is-locked .header-actions, body.is-locked .file-chip { display: none !impor
 .pi-table { max-height: none; border-top: 0; }
 .pi-table td { white-space: normal; }
 .pi-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pi-bars--cols { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 28px; }
+/* pestañas de secciones del panel de Gestión Humana */
+.pi-filters__group--tabs { flex-basis: 100%; }
+.pi-tabs .pi-btn { height: 36px; padding: 0 14px; font-size: 13px; }
+h2.pi-block { margin: 22px 0 0; }
+.pi-subtitle { margin: 14px 0 6px; font-size: 13px; font-weight: 700; }
+.pi-table th.pi-col-hl, .pi-table td.pi-col-hl { background: color-mix(in srgb, var(--brand-500) 14%, transparent); color: var(--brand-800); font-weight: 750; }
+.pi-table tr.is-total td { font-weight: 750; border-top: 2px solid var(--border); }
+:root[data-theme='dark'] .pi-table .pi-col-hl { color: var(--brand-300, #8fd6a8); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .pi-table .pi-col-hl { color: var(--brand-300, #8fd6a8); } }
+.pi-dialog { border: 0; padding: 0; border-radius: 16px; width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 64px); background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+.pi-dialog::backdrop { background: rgba(6, 30, 18, 0.55); }
+.pi-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: var(--brand-800); color: #fff; }
+.pi-dialog__head h3 { margin: 0; font-size: 15px; }
+.pi-dialog__head .icon-btn { color: #fff; background: transparent; border: 0; font-size: 18px; cursor: pointer; }
+.pi-dialog__body { padding: 8px 18px 18px; overflow: auto; max-height: calc(100vh - 140px); }
 .pi-bars__row { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--text-2); }
 .pi-bars__row b { color: var(--text); }
 .pi-bars__track { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 4px; }
