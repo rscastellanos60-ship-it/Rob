@@ -18,7 +18,6 @@
     contrato: '<path d="M6 2h9l5 5v15H6zm8 1.5V8h4.5zM8.5 11h9v1.6h-9zm0 3.2h9v1.6h-9zm0 3.2h6v1.6h-6z"/>',
   });
 
-  const EMP = [['FEDEPALMA', 'Fedepalma'], ['CENIPALMA', 'Cenipalma'], ['TODAS', 'Todas las empresas']];
   const TABS = [
     ['resumen', 'Resumen ejecutivo'],
     ['planta', 'Planta'],
@@ -165,18 +164,15 @@
   /* ---------- render ---------- */
   function render(root, panels, ui) {
     const K = panels.kactus;
-    if (!st.emp) st.emp = 'FEDEPALMA';
     if (!st.tab) st.tab = 'resumen';
-    const E = (K && K.empresas[st.emp]) || {};
+    const E = (K && K.empresas && K.empresas.FEDEPALMA) || {};
     const rerender = () => ui.rerender();
     const t = tokens();
-    const empNombre = EMP.find((e) => e[0] === st.emp)[1];
 
-    root.append(encabezado('Panel de Talento', `Corte ${fechaLarga(K.corte)} · ${empNombre}`));
+    root.append(encabezado('Panel de Talento', `Corte ${fechaLarga(K.corte)} · Fedepalma`));
     const tabs = botones(TABS.map(([k, l]) => ({ value: k, label: l })), st.tab, (v) => { st.tab = v; rerender(); }, 'Sección');
     tabs.classList.add('pi-tabs');
     root.append(h('div', { class: 'card pi-filters' },
-      h('div', { class: 'pi-filters__group' }, h('span', { class: 'pi-filters__label' }, 'Empresa'), botones(EMP.map(([v, l]) => ({ value: v, label: l })), st.emp, (v) => { st.emp = v; rerender(); }, 'Empresa')),
       h('div', { class: 'pi-filters__group pi-filters__group--tabs' }, tabs)));
 
     const kpis = h('div', { class: 'pi-kpis' });
