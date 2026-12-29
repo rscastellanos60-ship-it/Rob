@@ -3,7 +3,7 @@
  * Los reportes llegan como «.xls» pero en realidad son texto separado por tabulaciones,
  * con celdas en Latin-1 y algunas en UTF-8. Este módulo:
  *   1. lee cada reporte y reconoce de cuál se trata por sus columnas;
- *   2. arma un RESUMEN AGREGADO por empresa (Fedepalma, Cenipalma, todas).
+ *   2. arma un RESUMEN AGREGADO solo de Fedepalma (las filas de otras empresas se descartan).
  *
  * Privacidad: el resumen no guarda cédulas, direcciones, teléfonos, cuentas bancarias,
  * correos, nombres de familiares ni NINGUNA cifra de salarios (ni individual ni agregada):
@@ -14,7 +14,8 @@
 (function (global) {
   'use strict';
 
-  const EMPRESAS = ['TODAS', 'FEDEPALMA', 'CENIPALMA'];
+  // Solo Fedepalma: los datos de Cenipalma y de las demás empresas no se procesan ni se publican
+  const EMPRESAS = ['FEDEPALMA'];
 
   /* ---------- lectura ---------- */
   const dUtf8 = new TextDecoder('utf-8', { fatal: true });

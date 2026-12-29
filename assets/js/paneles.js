@@ -414,12 +414,14 @@
 
     // Indicadores
     const atMes = yearMode ? at(F, last, 'atAcum') : at(F, m, 'atMes');
-    const dias = yearMode ? upTo((x) => at(SV, x, 'dias')) : at(SV, m, 'dias');
+    // Días perdidos: siempre el acumulado del año hasta el mes elegido (así se reporta el indicador)
+    const dias = upTo((x) => at(SV, x, 'dias'));
+    const diasMes = at(SV, m, 'dias');
     const ausDias = yearMode ? upTo((x) => at(EG, x, 'dias')) : at(EG, m, 'dias');
     root.append(h('div', { class: 'pi-kpis' },
       kpi({ icon: 'botiquin', color: 'rojo', value: fmtN(atMes), label: yearMode ? 'Accidentes de trabajo en el año' : 'Accidentes de trabajo', sub: per }),
       kpi({ icon: 'casco', color: 'oro', value: fmtN(at(F, m, 'atAcum')), label: 'Accidentes acumulados', sub: `Enero a ${MES_LARGO[m]}` }),
-      kpi({ icon: 'calendario', color: 'azul', value: fmtN(dias), label: 'Días perdidos por accidente', sub: yearMode ? 'Total del año' : per }),
+      kpi({ icon: 'calendario', color: 'azul', value: fmtN(dias), label: 'Días perdidos por accidente en el año', sub: yearMode ? `Enero a ${MES_LARGO[last]}` : `Enero a ${MES_LARGO[m]} · ${fmtN(diasMes || 0)} en ${MES_LARGO[m]}` }),
       kpi({ icon: 'termometro', color: 'violeta', value: fmtN(ausDias), label: 'Días de ausencia por enfermedad común', sub: yearMode ? 'Total del año' : per }),
       kpi({ icon: 'escudo', color: 'verde', value: fmtN(at(MO, m, 'mortAcum') ?? 0), label: 'Accidentes mortales', sub: `Acumulado ${s.year}` })));
 
