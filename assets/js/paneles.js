@@ -74,7 +74,17 @@
   const fmtP = (v, d = 1) => (v == null || isNaN(v) ? '—' : new Intl.NumberFormat('es-CO', { style: 'percent', maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v));
 
   let registerChart = (canvas, cfgFn) => new Chart(canvas, cfgFn());
-  const active = []; // gráficos del panel visible (se destruyen al cambiar un filtro)
+  let active = []; // gráficos del panel visible (se destruyen al cambiar un filtro)
+  // Dibuja gráficos que no pertenecen a un panel (p. ej. en el Dashboard): no se destruyen al redibujar un panel
+  function fuera(fn) {
+    const prev = active;
+    active = [];
+    try {
+      return fn();
+    } finally {
+      active = prev;
+    }
+  }
   function chart(holder, height, cfgFn) {
     const wrap = h('div', { class: 'pi-chart', style: { height: height + 'px' } });
     const canvas = h('canvas', { role: 'img' });
@@ -613,9 +623,9 @@
   const PESTANAS = [
     ['mapa', 'Mapa social'],
     ['estructura', 'Estructura'],
+    ['admin', 'Administración de personal'],
     ['rotacion', 'Rotación general'],
     ['seleccion', 'Selección'],
-    ['admin', 'Administración de personal'],
   ];
   const ORDEN_ANTIG = ['Menor 1 año', 'Entre 1 y 5 años', 'Entre 5 y 10 años', 'Entre 10 y 15 años', 'Entre 15 y 20 años', 'Mayor 20 años'];
   const ORDEN_ACAD = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría', 'Doctorado', 'Sin datos'];
@@ -650,6 +660,8 @@
     const kpis = h('div', { class: 'pi-kpis' });
     root.append(kpis, grid);
     const add = (card) => (grid.append(card), card);
+    const subtema = (txt) => grid.append(h('h2', { class: 'block-title pi-block tl-span' }, txt));
+    const chip = (ok, txt) => h('span', { class: 'tl-chip tl-chip--' + (ok == null ? 'warn' : ok ? 'ok' : 'no') }, txt);
     const t = tokens();
 
     const personas = data.personas.filter((p) => p.m === s.month && enArea(p.area));
@@ -759,7 +771,7 @@
       kpis.append(
         kpi({ icon: 'salida', color: 'rojo', value: fmtN(retM(s.month)), label: 'Retiros del mes', sub: `${retM(s.month, (r) => r.voluntario)} voluntarios` }),
         kpi({ icon: 'rotacion', color: 'oro', value: fmtN(retM(s.month, (r) => r.rotacion)), label: 'Cuentan para rotación', sub: per }),
-        kpi({ icon: 'rotacion', color: 'azul', value: fmtP(rotM(s.month), 1), label: 'Rotación del mes', sub: 'Retiros que cuentan / HC del mes' }),
+        kpi({ icon: 'rotacion', color: 'azul', value: fmtP(rotM(s.month), 1), label: 'Rotación del mes', sub: `Head count del mes: ${fmtN(planta(s.month))}` }),
         kpi({ icon: acum != null && acum <= meta ? 'check' : 'equis', color: acum != null && acum <= meta ? 'verde' : 'rojo', value: fmtP(acum, 1), label: 'Rotación general acumulada', sub: `Meta: máximo ${fmtP(meta, 0)}` }));
       const c1 = add(tarjeta(`Rotación general acumulada vs meta (máximo ${fmtP(meta, 0)})`, null, 7));
       realVsMeta(c1, { labels: MES, values: MES.map((_, i) => (hasM(i) ? rotAcum(keyOf(i)) : null)), metas: MES.map(() => meta), better: 'lower', format: (v) => fmtP(v, 1), highlight: m });
@@ -774,6 +786,9 @@
         stacked: true,
         highlight: m,
       });
+      const cHc = add(tarjeta('Head count y rotación por mes', null, 12));
+      const filasHc = yMonths.filter((k) => k <= s.month).map((k) => [MES_LARGO[ym(k).m][0].toUpperCase() + MES_LARGO[ym(k).m].slice(1), fmtN(planta(k)), fmtN(retM(k)), fmtN(retM(k, (r) => r.rotacion)), fmtP(rotM(k), 1), (() => { const a = rotAcum(k); return chip(a == null ? null : a <= meta, fmtP(a, 1)); })()]);
+      tabla(cHc, { headers: ['Mes', 'Head count', 'Retiros', 'Cuentan para rotación', 'Rotación del mes', 'Rotación acumulada'], rows: filasHc, resaltar: 1, numeric: [1, 2, 3, 4, 5] });
       const c3 = add(tarjeta(`Análisis de retiros: causales (enero a ${MES_LARGO[m]})`, null, 6));
       barrasCat(c3, contar(ret.filter((r) => r.m <= s.month && Math.floor(r.m / 100) === y), (r) => r.tipo), { color: t.s[5] });
       const enc = (main && main.encuesta) || [];
@@ -824,6 +839,38 @@
       const c4 = add(tarjeta('Vacantes contratadas vs en proceso', null, 6));
       anillo(c4, { value: contratadas.length + proceso.length ? contratadas.length / (contratadas.length + proceso.length) : null, sub: `${contratadas.length} de ${contratadas.length + proceso.length}` });
       c4._body.append(listaEstados([{ label: 'Contratadas', value: contratadas.length, state: 'ok' }, { label: 'En proceso', value: proceso.length, state: 'na' }]));
+      // ANS mes a mes: de las vacantes contratadas en cada mes, cuántas cumplieron el tiempo
+      const metaAns = metas.ans != null ? +metas.ans : null;
+      const ansMes = (k) => {
+        const r = ans.filter((a) => a.m === k && /contratad/.test(a.estatus) && (a.ans === 'cumple' || a.ans === 'no cumple'));
+        return r.length ? r.filter((a) => a.ans === 'cumple').length / r.length : null;
+      };
+      const c5 = add(tarjeta('Cumplimiento del ANS por mes', null, 6));
+      realVsMeta(c5, { labels: MES, values: MES.map((_, i) => (hasM(i) && keyOf(i) <= s.month ? ansMes(keyOf(i)) : null)), metas: MES.map(() => metaAns), better: 'higher', format: (v) => fmtP(v, 0), highlight: m });
+      const c6 = add(tarjeta('ANS por responsable', null, 6));
+      const resp = Array.from(new Set(contratadas.map((a) => a.gestionado))).sort();
+      if (resp.length)
+        tabla(c6, {
+          headers: ['Responsable', 'Contratadas', 'A tiempo', 'Cumplimiento'],
+          rows: resp.map((g) => {
+            const r = contratadas.filter((a) => a.gestionado === g), ok = r.filter((a) => a.ans === 'cumple').length, ev = r.filter((a) => a.ans === 'cumple' || a.ans === 'no cumple').length;
+            return [g, fmtN(r.length), fmtN(ok), metaAns == null || !ev ? h('b', {}, ev ? fmtP(ok / ev, 0) : '—') : chip(ok / ev >= metaAns, fmtP(ok / ev, 0))];
+          }),
+          resaltar: 3,
+          numeric: [1, 2, 3],
+        });
+      else c6._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
+      const c7 = add(tarjeta(`Vacantes contratadas y su ANS (${contratadas.length})`, null, 12));
+      if (contratadas.length)
+        tabla(c7, {
+          headers: ['Cargo', 'Dirección', 'Responsable', 'Días', 'ANS (días)', 'Resultado'],
+          rows: contratadas
+            .slice()
+            .sort((a, b) => { const r = (x) => (x.ans === 'no cumple' ? 0 : x.ans === 'cumple' ? 1 : 2); return r(a) - r(b) || (b.dias || 0) - (a.dias || 0); })
+            .map((a) => [a.cargo, corto(a.area), a.gestionado, a.dias != null ? fmtN(a.dias) : '—', a.ansBase != null ? fmtN(a.ansBase) : '—', chip(a.ans === 'cumple' ? true : a.ans === 'no cumple' ? false : null, a.ans === 'cumple' ? 'Cumple' : a.ans === 'no cumple' ? 'No cumple' : 'Sin dato')]),
+          numeric: [3, 4],
+        });
+      else c7._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
       root.append(h('p', { class: 'pi-foot' }, 'Fuente: base de cobertura ANS (último estado de cada requerimiento hasta el mes elegido).'));
     }
 
@@ -838,11 +885,22 @@
       const vacMes = vac.filter((v) => v.m === mVac), ausMes = aus.filter((a) => a.m === mAus);
       const tele = personas.filter((p) => /vigente/i.test(p.teletrabajo)).length;
       const etiqueta = (k) => (k ? `${MES_LARGO[ym(k).m]} de ${ym(k).y}` : 'sin datos');
+      // Ausentismo por motivo en porcentaje del total de horas del mes
+      const mot = {};
+      ausMes.forEach((a) => (mot[a.motivo] = (mot[a.motivo] || 0) + a.horas));
+      const totAus = Object.values(mot).reduce((a, b) => a + b, 0);
+      const esVac = (k) => /vacacion/i.test(k);
+      const topK = Object.keys(mot).filter((k) => !esVac(k)).sort((a, b) => mot[b] - mot[a]);
+      const top = topK[0];
+      const pctTop = top && totAus ? mot[top] / totAus : null;
+      const muchos = vacMes.filter((v) => /3 per|mas de 3|más de 3/i.test(v.clasif)).sort((a, b) => b.dias - a.dias);
       kpis.append(
         kpi({ icon: 'reloj', color: 'violeta', value: fmtN(pre.length), label: 'Prepensionados', sub: per }),
-        kpi({ icon: 'sombrilla', color: 'oro', value: fmtN(vacMes.reduce((a, v) => a + v.dias, 0)), label: 'Días de vacaciones acumulados', sub: `${vacMes.length} personas · ${etiqueta(mVac)}` }),
-        kpi({ icon: 'calendario', color: 'rojo', value: fmtN(ausMes.reduce((a, x) => a + x.horas, 0), 1), label: 'Horas de ausentismo', sub: etiqueta(mAus) }),
+        kpi({ icon: 'sombrilla', color: 'oro', value: fmtN(vacMes.reduce((a, v) => a + v.dias, 0)), label: 'Días de vacaciones acumulados', sub: `${vacMes.length} personas · ${muchos.length} con 3 o más períodos` }),
+        kpi({ icon: 'calendario', color: 'rojo', value: fmtP(pctTop, 0), label: top ? `Ausentismo por ${top.toLowerCase()}` : 'Ausentismo', sub: `Tipo que más se genera · ${etiqueta(mAus)}` }),
         kpi({ icon: 'casa', color: 'azul', value: fmtN(tele), label: 'Personas en teletrabajo', sub: 'Con acuerdo vigente' }));
+
+      subtema('Prepensionados');
       const c1 = add(tarjeta(`Prepensionados (${pre.length})`, null, 7));
       if (pre.length) tabla(c1, { headers: ['Nombre', 'Edad', 'Régimen pensional', 'Dirección'], rows: pre.map((p) => [p.nombre, p.edad != null ? fmtN(p.edad) : '—', p.regimen, corto(p.area)]), numeric: [1] });
       else c1._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
@@ -850,18 +908,31 @@
       const reg = contar(personas, (p) => p.regimen);
       const rk = ordenar(reg);
       torta(c2, { labels: rk, values: rk.map((k) => reg[k]) });
+
+      subtema('Vacaciones');
       const c3 = add(tarjeta('Vacaciones: días acumulados por mes', null, 6));
       barrasMes(c3, { labels: MES, series: [{ name: 'Días acumulados', values: MES.map((_, i) => { const r = vac.filter((v) => v.m === keyOf(i)); return r.length ? r.reduce((a, v) => a + v.dias, 0) : null; }), color: t.s[1] }], highlight: mVac ? ym(mVac).m : null });
       const pc = contar(vacMes, (v) => v.clasif);
       c3._body.append(listaEstados(ordenar(pc, ['Menor a un período', '1 período', '2 período', '3 período', 'Más de 3 períodos']).map((k) => ({ label: k.replace(/^(\d) período$/, (x, n) => (n === '1' ? x : `${n} períodos`)), value: pc[k], state: /más de|3 per/i.test(k) ? 'no' : 'na' }))));
-      const c4 = add(tarjeta('Ausentismo: horas por mes', null, 6));
-      barrasMes(c4, { labels: MES, series: [{ name: 'Horas', values: MES.map((_, i) => { const r = aus.filter((a) => a.m === keyOf(i)); return r.length ? r.reduce((a, x) => a + x.horas, 0) : null; }), color: t.s[5] }], highlight: mAus ? ym(mAus).m : null, format: (v) => fmtN(v, 1) });
-      const c5 = add(tarjeta(`Ausentismo por motivo · ${etiqueta(mAus)}`, null, 6));
-      const mot = {};
-      ausMes.forEach((a) => (mot[a.motivo] = (mot[a.motivo] || 0) + a.horas));
-      if (Object.keys(mot).length) barrasCat(c5, mot, { color: t.s[5], format: (v) => fmtN(v, 1) + ' h' });
+      const c3b = add(tarjeta(`Personas con 3 o más períodos de vacaciones (${muchos.length})`, null, 6));
+      if (muchos.length) tabla(c3b, { headers: ['Nombre', 'Días acumulados', 'Períodos'], rows: muchos.map((v) => [v.nombre, fmtN(v.dias, 1), chip(false, v.clasif.replace(/^3 período$/, '3 períodos'))]), resaltar: 1, numeric: [1] });
+      else c3b._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
+
+      subtema('Ausentismo');
+      const c4 = add(tarjeta('Tipo de ausentismo que más se genera', null, 5));
+      if (top) {
+        c4._body.append(
+          h('div', { class: 'gh-top' },
+            h('div', { class: 'gh-top__value' }, fmtP(pctTop, 0)),
+            h('div', {}, h('b', {}, top), h('p', {}, `del total de horas de ausentismo de ${etiqueta(mAus)} (sin contar vacaciones)`))));
+        c4._body.append(listaEstados(topK.slice(1, 4).map((k) => ({ label: k, value: fmtP(mot[k] / totAus, 0), state: 'na' }))));
+      } else c4._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
+      const c5 = add(tarjeta(`Ausentismo por motivo · ${etiqueta(mAus)}`, null, 7));
+      if (totAus) barrasCat(c5, Object.fromEntries(Object.entries(mot).map(([k, v]) => [k, v / totAus])), { color: t.s[5], format: (v) => fmtP(v, 1) });
       else c5._body.append(h('p', { class: 'pi-note' }, 'Sin datos'));
-      const c6 = add(tarjeta('Teletrabajo: número de personas', null, 6));
+
+      subtema('Teletrabajo');
+      const c6 = add(tarjeta('Teletrabajo: número de personas', null, 12));
       barrasCat(c6, contar(personas, (p) => p.teletrabajo), { color: t.s[2] });
       root.append(h('p', { class: 'pi-foot' }, 'Fuentes: listado de personal (prepensionados, régimen pensional y teletrabajo; con filtro de área), base de vacaciones y consulta de ausentismo de Kactus del tablero principal (sin filtro de área; se muestra el último mes disponible).'));
     }
@@ -1040,6 +1111,6 @@
       titles[kind] = def.title;
     },
     // piezas compartidas para los paneles de otros archivos
-    ui: { h, icono, ICONOS, tokens, alpha, fmtN, fmtP, chart, etiquetas, centro, partir, ajustarEje, tarjeta, kpi, botones, leyenda, barrasMes, realVsMeta, medidor, anillo, torta, listaEstados, encabezado, tabla, ventana, pictograma, contar, ordenar, barrasCat, MES, MES_LARGO, estado: st },
+    ui: { fuera, h, icono, ICONOS, tokens, alpha, fmtN, fmtP, chart, etiquetas, centro, partir, ajustarEje, tarjeta, kpi, botones, leyenda, barrasMes, realVsMeta, medidor, anillo, torta, listaEstados, encabezado, tabla, ventana, pictograma, contar, ordenar, barrasCat, MES, MES_LARGO, estado: st },
   };
 })(window);
