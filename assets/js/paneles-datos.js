@@ -401,7 +401,7 @@
       if (hr) {
         const c = (re) => colOf(hr, re);
         const cCorte = c(/^mes corte$/), cEst = c(/^estatus$/), cInd = c(/^indicador tiempo$/), cReq = c(/^requerimiento/), cHc = c(/^id hc$/), cEmp = c(/^empresa$/);
-        const cFase = c(/^fase del proceso$/), cGest = c(/^gestionado$/), cDir = c(/^direccion$/), cCargo = c(/^cargo$/), cDias = c(/^tiempo dias$/);
+        const cFase = c(/^fase del proceso$/), cGest = c(/^gestionado$/), cDir = c(/^direccion$/), cCargo = c(/^cargo$/), cDias = c(/^tiempo dias$/), cBase = c(/^ans base$/);
         for (let r = hr.r + 1; r <= hr.r2; r++) {
           const m = monthKey(dateOf(cellAt(ws, r, cCorte)));
           if (!m) continue;
@@ -416,10 +416,14 @@
             fase: cFase >= 0 ? txt(cellAt(ws, r, cFase)) || 'Sin fase' : 'Sin fase',
             gestionado: cGest >= 0 ? titleCase(txt(cellAt(ws, r, cGest))) || 'Sin asignar' : 'Sin asignar',
             dias: cDias >= 0 ? num(cellAt(ws, r, cDias)) : null,
+            ansBase: cBase >= 0 ? num(cellAt(ws, r, cBase)) : null,
           });
         }
       }
     }
+    // APS Colombia no hace parte del tablero de Gestión Humana
+    const esAps = (x) => x.empresa === 'APSCOLOMBIA' || x.area === 'APS Colombia';
+    for (const k of ['hc', 'retiros', 'ans', 'personas']) out[k] = out[k].filter((x) => !esAps(x));
     out.months = Array.from(new Set(out.hc.map((x) => x.m).concat(out.personas.map((x) => x.m)))).sort();
     const counts = {};
     out.hc.forEach((x) => (counts[x.empresa] = (counts[x.empresa] || 0) + 1));
@@ -427,7 +431,10 @@
     const ac = {};
     out.hc.forEach((x) => (ac[x.area] = (ac[x.area] || 0) + 1));
     out.personas.forEach((x) => (ac[x.area] = (ac[x.area] || 0) + 1));
-    out.areas = Object.keys(ac).filter((a) => a !== 'Sin dirección').sort((a, b) => ac[b] - ac[a]);
+    // Presidencia primero y Procesos de Apoyo Transversal segundo; luego por tamaño
+    const PRIMERO = ['Presidencia', 'Procesos de Apoyo Transversal'];
+    const rank = (a) => (PRIMERO.includes(a) ? PRIMERO.indexOf(a) : 99);
+    out.areas = Object.keys(ac).filter((a) => a !== 'Sin dirección').sort((a, b) => rank(a) - rank(b) || ac[b] - ac[a]);
     return out;
   }
 
@@ -435,7 +442,28 @@
      Excel principal: vacaciones, ausentismo, encuesta de retiro y clima
      ======================================================================= */
   function parseMain(wb) {
-    const out = { kind: 'main', vacaciones: [], ausentismo: [], encuesta: [], engagement: null };
+    const out = { kind: 'main', vacaciones: [], ausentismo: [], encuesta: [], engagement: null, dsc: null, prepensionados: [] };
+    try {
+      out.dsc = parseRotacionDSC(wb);
+    } catch (e) {
+      out.dsc = null;
+    }
+    // Prepensionados con nombre por mes (BD Maestra), para el Dashboard
+    const mae = findSheet(wb, /^bd maestra$/, { hidden: true });
+    if (mae) {
+      const ws = wb.Sheets[mae];
+      const hr = headerRow(ws, [/^codigo$/, /^prepensionados$/, /^apellidos y nombres$/]);
+      if (hr) {
+        const cMes = colOf(hr, /^codigo$/), cPre = colOf(hr, /^prepensionados$/), cNom = colOf(hr, /^apellidos y nombres$/), cUni = colOf(hr, /^unidad$/), cEdad = colOf(hr, /^edad$/), cReg = colOf(hr, /^regimen pensional$/), cEmp = colOf(hr, /^empresa$/);
+        for (let r = hr.r + 1; r <= hr.r2; r++) {
+          if (!/^prepensionad/.test(norm(txt(cellAt(ws, r, cPre))))) continue;
+          if (cEmp >= 0 && empresaKey(txt(cellAt(ws, r, cEmp))) === 'APSCOLOMBIA') continue;
+          const m = monthKey(dateOf(cellAt(ws, r, cMes)));
+          if (!m) continue;
+          out.prepensionados.push({ m, nombre: titleCase(txt(cellAt(ws, r, cNom))), edad: cEdad >= 0 ? num(cellAt(ws, r, cEdad)) : null, regimen: cReg >= 0 ? titleCase(txt(cellAt(ws, r, cReg))) : '', area: cUni >= 0 ? direccionKey(txt(cellAt(ws, r, cUni))) : '' });
+        }
+      }
+    }
     const vac = findSheet(wb, /^bd vacaciones$/, { hidden: true });
     if (vac) {
       const ws = wb.Sheets[vac];
@@ -502,6 +530,54 @@
       }
     }
     return out;
+  }
+
+  // Rotación de la Dirección de Servicios Corporativos (hoja Indicadores): retiros y personal por mes
+  function parseRotacionDSC(wb) {
+    const name = findSheet(wb, /^indicadores$/, { hidden: true });
+    if (!name) return null;
+    const ws = wb.Sheets[name];
+    const { r2, c2 } = realRange(ws);
+    let r0 = -1, c0 = -1;
+    for (let r = 0; r <= r2 && r0 < 0; r++)
+      for (let c = 0; c <= c2; c++) if (/^rotacion direccion de servicios corporativos/.test(norm(txt(cellAt(ws, r, c))))) {
+        r0 = r;
+        c0 = c;
+        break;
+      }
+    if (r0 < 0) return null;
+    const hr = r0 + 1;
+    const colH = (re) => {
+      for (let c = c0; c <= Math.min(c2, c0 + 10); c++) if (re.test(norm(txt(cellAt(ws, hr, c))))) return c;
+      return -1;
+    };
+    const cRet = colH(/retiros/), cProm = colH(/promedio/), cInd = colH(/^indice/), cMeta = colH(/^meta/);
+    const meses = [];
+    let anio = null, metaAnual = null, indiceAnual = null;
+    for (let r = hr + 1; r <= Math.min(r2, hr + 30); r++) {
+      const cl = cellAt(ws, r, c0);
+      if (!cl || cl.v == null) continue;
+      if (typeof cl.v === 'number' && cl.v > 1900 && cl.v < 2200) {
+        anio = cl.v;
+        metaAnual = num(cellAt(ws, r, cMeta));
+        indiceAnual = num(cellAt(ws, r, cInd));
+        break;
+      }
+      if (/trimestre/.test(norm(txt(cl)))) continue;
+      const d = dateOf(cl);
+      if (!d) continue;
+      meses.push({ m: monthKey(d), retiros: num(cellAt(ws, r, cRet)), promedio: num(cellAt(ws, r, cProm)), indice: num(cellAt(ws, r, cInd)), meta: num(cellAt(ws, r, cMeta)) });
+    }
+    if (!meses.length) return null;
+    anio = anio || Math.floor(meses[0].m / 100);
+    // índice por trimestre: retiros del trimestre / personal promedio del trimestre
+    const trimestres = [0, 1, 2, 3].map((q) => {
+      const ms = meses.filter((x) => Math.floor(((x.m % 100) - 1) / 3) === q && x.retiros != null && x.promedio);
+      if (!ms.length) return { q: q + 1, indice: null, retiros: null, meses: 0 };
+      const ret = ms.reduce((a, x) => a + x.retiros, 0), prom = ms.reduce((a, x) => a + x.promedio, 0) / ms.length;
+      return { q: q + 1, indice: prom ? ret / prom : null, retiros: ret, meses: ms.length };
+    });
+    return { anio, meses, trimestres, metaAnual, indiceAnual };
   }
 
   /* =======================================================================

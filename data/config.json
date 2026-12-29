@@ -6,6 +6,7 @@
     "Mapa Social"
   ],
   "cifrado": "tablero.enc",
+  "principal": "principal.enc",
   "paneles": {
     "sst": "sst.enc",
     "bases": "bases.enc",

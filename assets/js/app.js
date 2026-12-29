@@ -27,6 +27,7 @@
   const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'seccion';
 
   const ICONS = {
+    lock: '<path d="M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3zm0 9.5a1.75 1.75 0 0 0-1 3.19V19h2v-2.31a1.75 1.75 0 0 0-1-3.19z"/>',
     dashboard: '<path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>',
     sheet: '<path d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm1 5v4h6V8H5zm8 0v4h6V8h-6zm-8 6v4h6v-4H5zm8 0v4h6v-4h-6z"/>',
     chart: '<path d="M5 9h3v11H5zM10.5 4h3v16h-3zM16 13h3v7h-3z"/>',
@@ -189,6 +190,9 @@
     // paneles interactivos: datos ya resumidos de cada archivo (sst, bases, induccion, desempeno)
     panels: { sst: null, bases: null, induccion: null, desempeno: null, kactus: null },
     panelRaw: {},
+    // Dashboard con clave aparte: el Excel cifrado espera hasta que se escriba esa clave
+    tableroEnc: null,
+    principalRaw: null,
   };
 
   /* ---------- tema y paleta ---------- */
@@ -1238,10 +1242,11 @@
   function panelSections() {
     const P = state.panels;
     const out = [];
-    if (P.sst) out.push({ id: 'panel-sst', kind: 'panel', panel: 'sst', title: Paneles.titles.sst, icon: 'shield', group: 'paneles' });
     if (P.bases) out.push({ id: 'panel-gestion-humana', kind: 'panel', panel: 'gh', title: Paneles.titles.gh, icon: 'people', group: 'paneles' });
     if (P.kactus && Paneles.titles.talento) out.push({ id: 'panel-talento', kind: 'panel', panel: 'talento', title: Paneles.titles.talento, icon: 'briefcase', group: 'paneles' });
     if (P.induccion || P.desempeno) out.push({ id: 'panel-desarrollo', kind: 'panel', panel: 'dev', title: Paneles.titles.dev, icon: 'grad', group: 'paneles' });
+    // SST va de último entre los paneles
+    if (P.sst) out.push({ id: 'panel-sst', kind: 'panel', panel: 'sst', title: Paneles.titles.sst, icon: 'shield', group: 'paneles' });
     return out;
   }
 
@@ -1264,6 +1269,7 @@
     nav.append(...by('main').map(link));
     if (by('paneles').length) nav.append(el('div', { class: 'nav-label' }, 'Paneles interactivos'), ...by('paneles').map(link));
     if (by('dash').length) nav.append(el('div', { class: 'nav-label' }, 'Dashboard' + (state.dash && state.dash.header.period ? ' · ' + state.dash.header.period : '')), ...by('dash').map(link));
+    if (by('bloqueo').length) nav.append(el('div', { class: 'nav-label' }, 'Dashboard'), ...by('bloqueo').map(link));
     if (by('sheets').length) nav.append(el('div', { class: 'nav-label' }, by('dash').length ? 'Otras hojas' : 'Hojas del archivo'), ...by('sheets').map(link));
     if (by('data').length) nav.append(collapsible('Bases de datos', by('data'), false));
     if (by('hidden').length) nav.append(collapsible('Hojas ocultas', by('hidden'), false));
@@ -1275,7 +1281,11 @@
 
   function currentId() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-    return state.sections.some((s) => s.id === h) ? h : state.sections[0] && state.sections[0].id;
+    if (state.sections.some((s) => s.id === h)) return h;
+    // un enlace a una sección del Dashboard sin la clave del Dashboard: se muestra el acceso
+    const lock = state.sections.find((s) => s.kind === 'bloqueo');
+    if (h && lock) return lock.id;
+    return state.sections[0] && state.sections[0].id;
   }
 
   function showSection(id) {
@@ -1638,6 +1648,13 @@
       return;
     }
     if (p.kpis.length && !opts.skipKpis) node.append(el('div', { class: 'kpi-grid', style: { marginBottom: '16px' } }, ...p.kpis.map(kpiCard)));
+    const main = state.panels && state.panels.main;
+    // Rotación DSC: por trimestre y con la meta anual a la vista (en lugar del gráfico mensual del Excel)
+    if (/rotaci[oó]n dsc/i.test(p.title) && main && main.dsc) {
+      node.append(rotacionDscCard(main.dsc));
+      if (p.notes && p.notes.length) node.append(el('div', { class: 'part-notes' }, ...p.notes.map((n) => el('p', {}, n.text))));
+      return;
+    }
     if (p.items.length) {
       if (opts.skipKpis && !opts.noTitle && p.title !== 'General') node.append(el('h2', { class: 'block-title' }, p.title));
       const grid = el('div', { class: 'dash-grid' });
@@ -1671,17 +1688,206 @@
       }
       node.append(grid);
     }
+    // Prepensionados: además del gráfico, quiénes son
+    if (/prepensionad/i.test(p.title) && main && main.prepensionados && main.prepensionados.length) node.append(prepensionadosCard(main.prepensionados));
     if (p.notes && p.notes.length) node.append(el('div', { class: 'part-notes' }, ...p.notes.map((n) => el('p', {}, n.text))));
     p.tables.forEach((t) => {
-      node.append(el('h2', { class: 'block-title' }, t.title || 'Tabla', el('span', { class: 'muted' }, t.range)));
+      const lindo = /sin justa causa/i.test(t.title || '') ? retirosSjcCard(t) : /tres per[ií]odos/i.test(t.title || '') && main ? tresPeriodosCard(main.vacaciones || []) : null;
+      if (lindo) {
+        node.append(lindo);
+        return;
+      }
+      node.append(el('h2', { class: 'block-title' }, t.title || 'Tabla', ADMIN ? el('span', { class: 'muted' }, t.range) : null));
       node.append(el('div', { class: 'table-block' }, dataTableCard(t, { limit: 15, title: 'Datos' })));
     });
+  }
+
+  // Mes del corte del Dashboard (p. ej. «jul-26» → 202607)
+  function mesDelTablero() {
+    const per = state.dash && state.dash.header && state.dash.header.period;
+    const m = per && String(per).toLowerCase().match(/(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*[\s.\-\/]*(\d{2,4})/);
+    if (!m) return null;
+    const y = +m[2] < 100 ? 2000 + +m[2] : +m[2];
+    return y * 100 + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'].indexOf(m[1]) + 1;
+  }
+  const MES_TXT = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const mesTexto = (k) => `${MES_TXT[(k % 100) - 1]} de ${Math.floor(k / 100)}`;
+
+  function rotacionDscCard(dsc) {
+    const U = Paneles.ui;
+    const card = U.tarjeta(`Rotación de la Dirección de Servicios Corporativos por trimestre · ${dsc.anio}`, null, 12);
+    const meta = dsc.metaAnual;
+    const vals = dsc.trimestres.map((q) => q.indice);
+    card._body.append(el('div', { class: 'dsc-resumen' },
+      el('div', { class: 'dsc-resumen__item' }, el('span', {}, 'Acumulado del año'), el('b', {}, U.fmtP(dsc.indiceAnual, 1))),
+      el('div', { class: 'dsc-resumen__item dsc-resumen__item--meta' }, el('span', {}, 'Meta anual (máximo)'), el('b', {}, U.fmtP(meta, 1))),
+      el('div', { class: 'dsc-resumen__item' }, el('span', {}, 'Margen frente a la meta'), el('b', {}, meta != null && dsc.indiceAnual != null ? U.fmtP(meta - dsc.indiceAnual, 1) : '—'))));
+    const Q = ['1.er trimestre', '2.º trimestre', '3.er trimestre', '4.º trimestre'];
+    U.fuera(() => U.realVsMeta(card, { labels: Q, values: vals, metas: vals.map(() => meta), better: 'lower', format: (v) => U.fmtP(v, 1) }));
+    U.tabla(card, {
+      headers: ['Trimestre', 'Retiros', 'Rotación', 'Frente a la meta anual'],
+      rows: dsc.trimestres.map((q, i) => [Q[i], q.retiros != null ? U.fmtN(q.retiros) : '—', q.indice != null ? U.fmtP(q.indice, 1) : '—', q.indice == null ? 'Sin datos' : el('span', { class: 'tl-chip tl-chip--' + (meta == null || q.indice <= meta ? 'ok' : 'no') }, meta == null || q.indice <= meta ? 'Cumple' : 'No cumple')]),
+      resaltar: 2,
+      numeric: [1, 2],
+    });
+    const wrap = el('div', { class: 'dash-grid' });
+    card.style.gridColumn = 'span 12';
+    wrap.append(card);
+    return wrap;
+  }
+
+  function prepensionadosCard(lista) {
+    const U = Paneles.ui;
+    const meses = Array.from(new Set(lista.map((x) => x.m))).sort();
+    const corte = mesDelTablero();
+    const k = meses.filter((x) => corte == null || x <= corte).pop() || meses[meses.length - 1];
+    const L = lista.filter((x) => x.m === k).sort((a, b) => (b.edad || 0) - (a.edad || 0));
+    const card = U.tarjeta(`Prepensionados · ${mesTexto(k)} (${L.length})`, null, 12);
+    U.tabla(card, { headers: ['Nombre', 'Edad', 'Régimen pensional', 'Dirección'], rows: L.map((p) => [p.nombre, p.edad != null ? U.fmtN(p.edad) : '—', p.regimen || '—', p.area || '—']), numeric: [1] });
+    const wrap = el('div', { class: 'dash-grid', style: { marginTop: '16px' } });
+    card.style.gridColumn = 'span 12';
+    wrap.append(card);
+    return wrap;
+  }
+
+  // Personas con 3 o más períodos de vacaciones en el mes del Dashboard
+  function tresPeriodosCard(vac) {
+    const U = Paneles.ui;
+    const meses = Array.from(new Set(vac.map((x) => x.m))).sort();
+    if (!meses.length) return null;
+    const corte = mesDelTablero();
+    const k = meses.filter((x) => corte == null || x <= corte).pop() || meses[meses.length - 1];
+    const L = vac.filter((x) => x.m === k && /3 per|mas de 3|más de 3/i.test(x.clasif)).sort((a, b) => b.dias - a.dias);
+    if (!L.length) return null;
+    const card = U.tarjeta(`Personas con 3 o más períodos de vacaciones · ${mesTexto(k)} (${L.length})`, null, 12);
+    U.tabla(card, { headers: ['Nombre', 'Días acumulados', 'Períodos'], rows: L.map((v) => [v.nombre, U.fmtN(v.dias, 1), el('span', { class: 'tl-chip tl-chip--no' }, v.clasif.replace(/^3 período$/, '3 períodos'))]), resaltar: 1, numeric: [1] });
+    const wrap = el('div', { class: 'dash-grid', style: { marginTop: '16px' } });
+    card.style.gridColumn = 'span 12';
+    wrap.append(card);
+    return wrap;
+  }
+
+  // Retiros sin justa causa (6 meses): meses con su HC, el promedio, el total y el límite permitido
+  function retirosSjcCard(t) {
+    const U = Paneles.ui;
+    const v = (c) => (c && c.v != null ? c.v : null);
+    const meses = [], extra = [];
+    for (const r of t.rows) {
+      const c = r.cells;
+      const d = v(c[0]);
+      const hc = c.slice(1).map(v).find((x) => typeof x === 'number');
+      const nums = c.slice(1).map(v).filter((x) => typeof x === 'number');
+      const obs = c.slice(1).map(v).find((x) => typeof x === 'string' && x.trim());
+      if (d instanceof Date) meses.push({ d, hc: nums[0], ret: nums[1] || 0, obs: obs || '' });
+      else if (hc != null) extra.push(nums);
+    }
+    if (!meses.length) return null;
+    const prom = extra[0] ? extra[0][0] : meses.reduce((a, x) => a + (x.hc || 0), 0) / meses.length;
+    const total = extra[0] && extra[0][1] != null ? extra[0][1] : meses.reduce((a, x) => a + x.ret, 0);
+    const limite = extra[1] ? extra[1][0] : null;
+    const margen = extra[1] && extra[1][1] != null ? extra[1][1] : limite != null ? limite - total : null;
+    const card = U.tarjeta('Retiros sin justa causa en los últimos 6 meses', null, 12);
+    card._body.append(el('div', { class: 'dsc-resumen' },
+      el('div', { class: 'dsc-resumen__item' + (total ? ' dsc-resumen__item--alerta' : '') }, el('span', {}, 'Retiros sin justa causa'), el('b', {}, U.fmtN(total))),
+      el('div', { class: 'dsc-resumen__item' }, el('span', {}, 'HC promedio'), el('b', {}, U.fmtN(prom, 0))),
+      limite != null ? el('div', { class: 'dsc-resumen__item dsc-resumen__item--meta' }, el('span', {}, `Límite permitido (${U.fmtP(prom ? limite / prom : null, 0)} del HC)`), el('b', {}, U.fmtN(limite, 1))) : null,
+      margen != null ? el('div', { class: 'dsc-resumen__item' }, el('span', {}, 'Margen disponible'), el('b', {}, U.fmtN(margen, 1))) : null));
+    const mesCorto = (d) => d.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }).replace(/^./, (x) => x.toUpperCase());
+    U.tabla(card, {
+      headers: ['Mes', 'HC del mes', 'Retiros sin justa causa', 'Observaciones'],
+      rows: meses.sort((a, b) => b.d - a.d).map((x) => [mesCorto(x.d), U.fmtN(x.hc), el('span', { class: 'tl-chip tl-chip--' + (x.ret ? 'no' : 'ok') }, U.fmtN(x.ret)), x.obs || '—']),
+      total: ['Promedio / total', U.fmtN(prom, 0), U.fmtN(total), ''],
+      resaltar: 2,
+      numeric: [1, 2],
+    });
+    const wrap = el('div', { class: 'dash-grid' });
+    card.style.gridColumn = 'span 12';
+    wrap.append(card);
+    return wrap;
   }
 
   /* =======================================================================
      Renderizadores de sección
      ======================================================================= */
+  // Accesos a los paneles interactivos (en el resumen)
+  function panelLinks(node) {
+    const pans = state.sections.filter((x) => x.kind === 'panel' || x.kind === 'bloqueo');
+    if (!pans.length) return;
+    const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Mapa social, estructura, administración de personal, rotación y selección', talento: 'Planta, perfil, retiros, vacaciones y contratos', dev: 'Inducción, desempeño y engagement por dirección' };
+    node.append(el('h2', { class: 'block-title' }, 'Paneles interactivos'));
+    node.append(el('div', { class: 'panel-links' }, ...pans.map((x) => el('a', { class: 'card panel-link', href: '#/' + x.id }, el('span', { class: 'panel-link__icon' }, icon(x.icon, 22)), el('div', {}, el('b', {}, x.kind === 'bloqueo' ? 'Dashboard del tablero' : x.title), el('span', { class: 'muted' }, x.kind === 'bloqueo' ? 'Secciones del Dashboard (con su propia clave)' : desc[x.panel] || ''))))));
+  }
+
+  const DASH_KEY = 'tablero:acceso-dashboard';
+  // Abre el Dashboard con su clave: descifra el Excel completo y arma todas las secciones
+  async function abrirDashboard(pass) {
+    const { name, buffer } = await Cifrado.decrypt(state.tableroEnc.encrypted, pass);
+    try {
+      sessionStorage.setItem(DASH_KEY, pass);
+    } catch (e) {
+      /* sin almacenamiento de sesión */
+    }
+    state.repoFile = { buffer, meta: { ...state.tableroEnc.meta, name, size: buffer.byteLength } };
+    const local = await store.get();
+    await openFiles(state.repoFile, local);
+  }
+
+  // Vista sin el Excel del Dashboard: resumen, paneles y el acceso con clave al Dashboard
+  function openSinTablero() {
+    for (const [, e] of state.charts) e.chart && e.chart.destroy();
+    state.charts.clear();
+    state.rendered.clear();
+    state.wb = null;
+    state.dash = null;
+    state.file = null;
+    const sections = [{ id: 'resumen', kind: 'inicio', title: 'Resumen', icon: 'dashboard', group: 'main' }];
+    panelSections().forEach((p) => sections.push(p));
+    if (state.tableroEnc) sections.push({ id: 'dashboard', kind: 'bloqueo', title: 'Dashboard del tablero', icon: 'lock', group: 'bloqueo' });
+    state.sections = sections;
+    $('#content').innerHTML = '';
+    renderNav();
+    $('#file-chip').hidden = true;
+    $('#app').hidden = false;
+    $('#empty').hidden = true;
+    showSection(currentId());
+  }
+
   const RENDER = {
+    inicio(node, sec) {
+      const c = state.config;
+      node.append(el('header', { class: 'hero' },
+        el('div', { class: 'hero__text' },
+          el('div', { class: 'eyebrow eyebrow--light' }, c.organizacion || 'Resumen'),
+          el('h1', { class: 'hero__title', id: 'h-' + sec.id }, c.titulo || 'Tablero de indicadores'))));
+      panelLinks(node);
+    },
+
+    bloqueo(node, sec) {
+      node.append(sectionHead(sec, 'Acceso restringido', 'Las secciones del Dashboard tienen una clave aparte.', null, 'lock'));
+      const input = el('input', { type: 'password', id: 'dash-pass', placeholder: 'Clave del Dashboard', autocomplete: 'current-password', 'aria-label': 'Clave del Dashboard', required: true });
+      const err = el('p', { class: 'dash-lock__error', role: 'alert', hidden: true });
+      const btn = el('button', { class: 'btn btn--primary', type: 'submit' }, icon('lock', 16), 'Abrir el Dashboard');
+      const form = el('form', { class: 'card dash-lock', autocomplete: 'off' }, el('label', { for: 'dash-pass' }, 'Clave del Dashboard'), el('div', { class: 'dash-lock__row' }, input, btn), err);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!input.value) return;
+        err.hidden = true;
+        btn.disabled = true;
+        try {
+          await abrirDashboard(input.value);
+          const first = state.sections.find((s) => s.kind === 'dashpart') || state.sections[0];
+          if (first) goTo(first.id);
+        } catch (ex) {
+          btn.disabled = false;
+          err.textContent = ex.wrongPassword ? 'Clave incorrecta. Inténtalo de nuevo.' : 'No se pudo abrir el Dashboard: ' + ex.message;
+          err.hidden = false;
+          input.select();
+        }
+      });
+      node.append(form);
+      setTimeout(() => input.focus(), 50);
+    },
+
     panel(node, sec) {
       Paneles.render(node, sec.panel, state.panels, { config: state.config });
     },
@@ -1732,13 +1938,7 @@
           ADMIN ? el('p', { class: 'hero__sub' }, `Hoja «${sheet}» · ${state.file.name}`) : null),
         d.header.period ? el('div', { class: 'hero__period' }, el('span', {}, 'Corte'), el('b', {}, d.header.period)) : null));
 
-      // Paneles interactivos disponibles
-      const pans = state.sections.filter((x) => x.kind === 'panel');
-      if (pans.length) {
-        const desc = { sst: 'Accidentalidad, ausentismo, plan de trabajo y semáforo del SG-SST', gh: 'Mapa social, estructura, rotación, selección y administración de personal', talento: 'Planta, perfil, retiros, vacaciones y contratos', dev: 'Inducción, desempeño y engagement por dirección' };
-        node.append(el('h2', { class: 'block-title' }, 'Paneles interactivos'));
-        node.append(el('div', { class: 'panel-links' }, ...pans.map((x) => el('a', { class: 'card panel-link', href: '#/' + x.id }, el('span', { class: 'panel-link__icon' }, icon(x.icon, 22)), el('div', {}, el('b', {}, x.title), el('span', { class: 'muted' }, desc[x.panel] || ''))))));
-      }
+      panelLinks(node);
 
       // Accesos (botones con macro de la hoja)
       const links = [];
@@ -2138,7 +2338,7 @@
 
   // Vuelve a armar secciones y menú sin releer el Excel principal
   function refreshSections() {
-    if (!state.wb) return;
+    if (!state.wb) return state.sections.length ? openSinTablero() : undefined;
     for (const [, e] of state.charts) e.chart && e.chart.destroy();
     state.charts.clear();
     state.rendered.clear();
@@ -2239,7 +2439,16 @@
         /* panel sin archivo */
       }
     }));
-    // Excel publicado cifrado: se descarga ahora y se descifra con la clave
+    // Datos del tablero principal que usan los paneles (sin el Excel completo), cifrados con la clave general
+    if (state.config.principal) {
+      try {
+        const res = await fetch('data/' + encodeURIComponent(state.config.principal).replace(/%2F/g, '/'), { cache: 'no-store' });
+        if (res.ok) state.principalRaw = await res.arrayBuffer();
+      } catch (e) {
+        /* sin datos principales */
+      }
+    }
+    // Excel publicado cifrado: se descarga ahora y se descifra con la clave (la del Dashboard, si es distinta)
     if (state.config.cifrado) {
       try {
         const res = await fetch('data/' + encodeURIComponent(state.config.cifrado).replace(/%2F/g, '/'), { cache: 'no-store' });
@@ -2309,6 +2518,7 @@
     $('#btn-lock').addEventListener('click', () => {
       try {
         sessionStorage.removeItem('tablero:acceso');
+        sessionStorage.removeItem(DASH_KEY);
       } catch (e) {
         /* nada que borrar */
       }
@@ -2345,7 +2555,7 @@
     });
     syncPal();
 
-    window.addEventListener('hashchange', () => state.wb && showSection(currentId()));
+    window.addEventListener('hashchange', () => state.sections.length && showSection(currentId()));
 
     // arrastrar y soltar en cualquier parte
     const overlay = $('#drop-overlay');
@@ -2478,17 +2688,39 @@
       try {
         const [repo, local] = await pending; // espera la descarga si aún no termina
         if (!repo || !repo.encrypted) return;
-        const { name, buffer } = await Cifrado.decrypt(repo.encrypted, pass);
+        state.tableroEnc = repo;
+        let tablero = null;
+        if (state.principalRaw) {
+          // clave general: abre los paneles; el Dashboard tiene su propia clave
+          const pj = await Cifrado.decrypt(state.principalRaw, pass);
+          state.panels.main = JSON.parse(new TextDecoder().decode(pj.buffer));
+          let dk = null;
+          try {
+            dk = sessionStorage.getItem(DASH_KEY);
+          } catch (e) {
+            dk = null;
+          }
+          for (const k of [dk, pass].filter(Boolean)) {
+            try {
+              tablero = await Cifrado.decrypt(repo.encrypted, k);
+              break;
+            } catch (e) {
+              tablero = null;
+            }
+          }
+        } else tablero = await Cifrado.decrypt(repo.encrypted, pass);
         try {
           sessionStorage.setItem(PASS_KEY, pass);
         } catch (e) {
           /* sin almacenamiento de sesión */
         }
         btn.textContent = 'Abriendo el tablero…';
-        state.repoFile = { buffer, meta: { ...repo.meta, name, size: buffer.byteLength } };
         await loadPanels(pass);
         state.locked = false;
-        await openFiles(state.repoFile, local);
+        if (tablero) {
+          state.repoFile = { buffer: tablero.buffer, meta: { ...repo.meta, name: tablero.name, size: tablero.buffer.byteLength } };
+          await openFiles(state.repoFile, local);
+        } else openSinTablero();
         hideLock();
         $('#btn-lock').hidden = false;
       } catch (e) {

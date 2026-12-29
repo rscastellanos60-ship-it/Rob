@@ -22,10 +22,10 @@
   <main class="tool">
     <form class="card" id="f">
       <h1>Cifrar una nueva versión del Excel</h1>
-      <p>Genera el archivo cifrado que usa la página (por ejemplo <code class="inline">tablero.enc</code> o <code class="inline">sst.enc</code>).<br>Usa la misma clave del tablero. Todo ocurre en este navegador: el Excel y la clave no se envían a ningún servidor.</p>
+      <p>Genera el archivo cifrado que usa la página (por ejemplo <code class="inline">tablero.enc</code> o <code class="inline">sst.enc</code>).<br>Los paneles usan la clave general. El Dashboard tiene su propia clave. Todo ocurre en este navegador: el Excel y las claves no se envían a ningún servidor.</p>
       <label for="tipo">¿Qué archivo vas a actualizar?</label>
       <select id="tipo" class="search" style="max-width:none;width:100%;height:42px">
-        <option value="tablero.enc">Tablero de Gestión Humana (Dashboard) → tablero.enc</option>
+        <option value="tablero.enc">Tablero de Gestión Humana (Dashboard) → tablero.enc y principal.enc</option>
         <option value="sst.enc">Indicadores de SST (TH-ST-FO-082) → sst.enc</option>
         <option value="bases.enc">Bases del tablero (BD HC, retiros, ANS) → bases.enc</option>
         <option value="induccion.enc">Base de inducción → induccion.enc</option>
@@ -35,10 +35,17 @@
       <label for="file" id="file-label">Archivo de Excel</label>
       <input id="file" type="file" accept=".xlsx,.xlsm,.xlsb,.xls" required>
       <p id="kactus-help" hidden style="font-size:13px;margin:8px 0 0">Selecciona a la vez los reportes de la carpeta de red (ReporteConsolidado, ReporteSalariosActivos, ReporteRetirados, ReportePlantaPersonal, ReporteDisponibleVacaciones, ReporteFamiliares, ReporteDirectorio y ReporteAdministracion). Solo se guarda un <b>resumen con cifras agregadas</b>: no se guardan cédulas, direcciones, teléfonos, cuentas bancarias ni ninguna cifra de salarios.</p>
-      <label for="p1">Clave</label>
+      <label for="p1" id="p1-label">Clave</label>
       <input id="p1" type="password" autocomplete="new-password" required>
-      <label for="p2">Repite la clave</label>
+      <label for="p2" id="p2-label">Repite la clave</label>
       <input id="p2" type="password" autocomplete="new-password" required>
+      <div id="general-box">
+        <label for="g1">Clave general (la que usan todos para entrar)</label>
+        <input id="g1" type="password" autocomplete="new-password">
+        <label for="g2">Repite la clave general</label>
+        <input id="g2" type="password" autocomplete="new-password">
+        <p style="font-size:13px;margin:8px 0 0">Se descargan dos archivos: <code class="inline">tablero.enc</code> (el Excel completo, con la clave del Dashboard) y <code class="inline">principal.enc</code> (solo los datos que usan los paneles, con la clave general). Sube los dos a <code class="inline">data/</code>.</p>
+      </div>
       <button class="btn btn--primary" type="submit" id="go">Cifrar y descargar</button>
       <div class="msg" id="msg" role="status"></div>
       <ol>
@@ -48,11 +55,30 @@
       </ol>
     </form>
   </main>
+  <script src="assets/vendor/xlsx.full.min.js"></script>
   <script src="assets/js/cifrado.js"></script>
   <script src="assets/js/kactus.js"></script>
+  <script src="assets/js/paneles-datos.js"></script>
   <script>
     const tipoSel = document.getElementById('tipo'), fileIn = document.getElementById('file');
+    const ajustar = () => {
+      const t = tipoSel.value === 'tablero.enc';
+      document.getElementById('general-box').hidden = !t;
+      document.getElementById('g1').required = t;
+      document.getElementById('g2').required = t;
+      document.getElementById('p1-label').textContent = t ? 'Clave del Dashboard' : 'Clave';
+      document.getElementById('p2-label').textContent = t ? 'Repite la clave del Dashboard' : 'Repite la clave';
+    };
+    ajustar();
+    const bajar = (bytes, nombre) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      a.download = nombre;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
     tipoSel.addEventListener('change', () => {
+      ajustar();
       const k = tipoSel.value === 'kactus.enc';
       fileIn.multiple = k;
       document.getElementById('kactus-help').hidden = !k;
@@ -66,6 +92,9 @@
       const nombre = document.getElementById('tipo').value;
       const p1 = document.getElementById('p1').value, p2 = document.getElementById('p2').value;
       if (p1 !== p2) { msg.textContent = 'Las claves no coinciden.'; return; }
+      const g1 = document.getElementById('g1').value, g2 = document.getElementById('g2').value;
+      if (nombre === 'tablero.enc' && g1 !== g2) { msg.textContent = 'Las claves generales no coinciden.'; return; }
+      if (nombre === 'tablero.enc' && g1 === p1) { msg.textContent = 'La clave del Dashboard debe ser distinta de la clave general.'; return; }
       go.disabled = true;
       msg.textContent = 'Cifrando…';
       try {
@@ -81,11 +110,17 @@
         const enc = await Cifrado.encrypt(datos, nombreDatos, p1);
         const check = await Cifrado.decrypt(enc, p1);
         if (check.buffer.byteLength !== datos.byteLength) throw new Error('La verificación falló.');
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([enc], { type: 'application/octet-stream' }));
-        a.download = nombre;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        bajar(enc, nombre);
+        if (nombre === 'tablero.enc') {
+          // datos que usan los paneles (vacaciones, ausentismo, encuesta, clima, rotación DSC, prepensionados)
+          msg.textContent = 'Preparando principal.enc…';
+          const wb = XLSX.read(new Uint8Array(datos), { type: 'array', cellDates: true });
+          const pj = new TextEncoder().encode(JSON.stringify(PanelesDatos.parseMain(wb)));
+          const encP = await Cifrado.encrypt(pj.buffer, 'principal.json', g1);
+          await Cifrado.decrypt(encP, g1);
+          setTimeout(() => bajar(encP, 'principal.enc'), 600);
+          extra = ' También se descargó principal.enc: sube los dos archivos.' + extra;
+        }
         msg.textContent = 'Listo: se descargó ' + nombre + ' (' + (enc.length / 1048576).toFixed(1).replace('.', ',') + ' MB). Súbelo a la carpeta data/.' + extra;
       } catch (err) {
         msg.textContent = 'No se pudo cifrar: ' + err.message;

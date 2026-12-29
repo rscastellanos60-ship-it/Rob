@@ -62,6 +62,13 @@ con PBKDF2-SHA256). Al abrir la página se pide la clave; el archivo se descifra
 no se envía a ningún servidor ni está guardada en el repositorio. Sin la clave, el archivo descargado no se
 puede leer. La clave queda recordada solo mientras la pestaña esté abierta; el botón del candado vuelve a bloquear.
 
+**Dos claves.** La clave general abre el resumen y los paneles interactivos. Las secciones del **Dashboard**
+(Mapa Social, Estructura, Rotación… hasta Seguridad y Salud en el Trabajo) tienen **una clave aparte**:
+`data/tablero.enc` (el Excel completo) está cifrado con la clave del Dashboard, y los paneles leen
+`data/principal.enc`, que solo trae lo que necesitan del Excel (vacaciones, ausentismo, encuesta de retiro,
+clima, rotación DSC y prepensionados) y está cifrado con la clave general. Ninguna de las dos claves está
+guardada en el repositorio.
+
 - Nunca subas el Excel sin cifrar a `data/`: este repositorio es **público** y contiene datos personales.
 - Si la clave se comparte con alguien que no debería verla, cámbiala cifrando de nuevo el archivo
   (ten en cuenta que las versiones anteriores de `tablero.enc` siguen en el historial del repositorio).
@@ -70,8 +77,9 @@ puede leer. La clave queda recordada solo mientras la pestaña esté abierta; el
 
 1. Actualiza el Excel como siempre y **guárdalo en Excel** (así los gráficos quedan con los valores al día).
 2. Abre `cifrar.html` en la página publicada (por ejemplo `…/Rob/cifrar.html`), elige qué archivo es, el Excel,
-   escribe la clave dos veces y descarga el `.enc` (todos los archivos deben usar la misma clave).
-3. En GitHub reemplaza ese archivo en `data/` (*Add file → Upload files*). En uno o dos minutos se ve publicado.
+   escribe la clave dos veces y descarga el `.enc` (los paneles usan la clave general). Para el **Tablero
+   (Dashboard)** se piden las dos claves y se descargan dos archivos: `tablero.enc` y `principal.enc`.
+3. En GitHub reemplaza ese archivo (o los dos) en `data/` (*Add file → Upload files*). En uno o dos minutos se ve publicado.
 
 Para los **reportes diarios de Kactus**, en `cifrar.html` elige «Reportes diarios de Kactus», selecciona los
 8 archivos `Reporte…xls` a la vez y sube el `kactus.enc` que se descarga. La fecha de corte se toma del nombre

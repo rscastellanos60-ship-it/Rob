@@ -477,7 +477,7 @@ code.inline { font-family: var(--mono); font-size: 12.5px; background: var(--sur
   .file-chip { display: none; }
 }
 @media (max-width: 860px) {
-  .layout { grid-template-columns: minmax(0, 1fr); background: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); align-content: start; background: none; }
   .sidebar {
     position: sticky; top: 64px; z-index: 30;
     height: auto; overflow-x: auto; overflow-y: hidden;
@@ -825,3 +825,26 @@ h2.pi-block { margin: 22px 0 0; }
 .tl-heatcell { display: inline-block; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--gold) calc(var(--k) * 30%), transparent); }
 .pi-card__head .pill { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 560px) { .tl-blood { grid-template-columns: repeat(2, 1fr); } .tl-gap__big { font-size: 36px; } }
+
+/* Gestión Humana: tipo de ausentismo que más se genera */
+.gh-top { display: flex; align-items: center; gap: 16px; padding: 8px 2px 14px; }
+.gh-top__value { font-size: 44px; font-weight: 800; line-height: 1; color: var(--series-6, var(--brand-700)); font-variant-numeric: tabular-nums; }
+.gh-top b { display: block; font-size: 17px; margin-bottom: 4px; }
+.gh-top p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+
+/* Resúmenes en tarjetas del Dashboard (rotación DSC, retiros sin justa causa) */
+.dsc-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 4px 0 6px; }
+.dsc-resumen__item { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.dsc-resumen__item span { font-size: 12px; color: var(--text-2); }
+.dsc-resumen__item b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.dsc-resumen__item--meta { border-color: var(--gold); background: var(--gold-soft); }
+.dsc-resumen__item--meta b { color: var(--gold); }
+.dsc-resumen__item--alerta b { color: var(--down); }
+
+/* Acceso al Dashboard con su propia clave */
+.dash-lock { max-width: 520px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.dash-lock label { font-weight: 700; font-size: 13.5px; }
+.dash-lock__row { display: flex; gap: 10px; flex-wrap: wrap; }
+.dash-lock__row input { flex: 1 1 220px; min-width: 0; height: 42px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font: inherit; }
+.dash-lock__row .btn { height: 42px; }
+.dash-lock__error { margin: 0; color: var(--down); font-size: 13px; font-weight: 600; }
